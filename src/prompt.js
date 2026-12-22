@@ -1,8 +1,8 @@
 // Turns scan results into a Markdown prompt that a coding agent can work from.
 // Everything taken from the repo is untrusted: it is kept on one line, inside code
 // formatting it cannot close, and the prompt tells the agent to treat it as data.
-const oneLine = s => String(s ?? "").replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ").trim();
-const quoted = s => "`" + (oneLine(s).replaceAll("`", "'") || " ") + "`";
+export const oneLine = s => String(s ?? "").replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ").trim();
+export const quoted = s => "`" + (oneLine(s).replaceAll("`", "'") || " ") + "`";
 
 function fenced(s) {
   const text = oneLine(s), longest = Math.max(2, ...(text.match(/`+/g) || []).map(run => run.length));

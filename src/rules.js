@@ -4,6 +4,7 @@
 // secret: true means matched lines are never shown in a report.
 // Each rule needs a matching and a non-matching example in test/examples.js.
 const JVM = ["java", "kotlin", "scala"];
+const CODE = [...JVM, "python", "javascript", "go", "ruby", "php", "csharp", "c", "rust", "swift", "dart", "elixir", "perl", "r", "lua", "shell", "powershell"];
 
 export const RULES = [
   // Secrets, in any file
@@ -35,6 +36,37 @@ export const RULES = [
     fix: "Move it to an environment variable." },
   { id: "secret-dotenv", severity: "Medium", secret: true, languages: ["dotenv"], title: "Possible secret in a committed .env file",
     pattern: /^\s*(export\s+)?\w*(PASSWORD|SECRET|TOKEN|API_?KEY)\w*=(?!["']?(\$|<|your|example|change|xxx))[^\s#]{8,}/i, fix: "Remove the file from git and replace the value." },
+
+  // Where data goes: attack signs, tracking and unexpected destinations.
+  // Critical here means an attack sign that makes the project "not recommended", so keep those narrow.
+  // Letters in brackets stop MaitScan from matching its own rules.
+  { id: "data-hidden-code", severity: "Critical", languages: CODE, title: "Decodes hidden text and runs it",
+    pattern: /(^|[^.\w])(eval|exec|execSync|Function|iex|Invoke-Expression|loadstring|assert)\b[\s("']{1,4}.{0,80}(\batob\s*\(|b64decode\s*\(|base64_decode\s*\(|FromBase64String\s*\(|\bBuffer\.from\s*\([^)]{0,200}["'](base64|hex)["']|\bbytes\.fromhex\s*\(|\bunhexlify\s*\()|\bbase64\s+(-d|-D|--decode)\b[^|]{0,80}\|\s*(sudo\s+)?(ba|z)?sh\b/, fix: "Decode the text by hand to see what it runs. Remove it unless there is a clear, documented reason." },
+  { id: "data-remote-shell", severity: "Critical", languages: CODE, title: "Gives someone else remote control",
+    pattern: /\b(ba|z)?sh\s+-i\b.{0,40}\/dev\/[t]cp\/|\b(nc|ncat|netcat)\s+(-\w+\s+){0,4}-\w*[ec]\s+\S{0,20}\b(ba|z)?sh\b/, fix: "Remove it. If the project ever ran on your machine, treat that machine as compromised." },
+  { id: "data-miner", severity: "Critical", languages: [...CODE, "html", "docker", "yaml"], title: "Mines cryptocurrency",
+    pattern: /\bstratum\+(tcp|ssl):\/\/|\b[c]oinhive\b|\b[x]mrig\b/i, fix: "Remove it." },
+  { id: "data-env-sent", severity: "Critical", languages: CODE, title: "Sends all environment variables out",
+    pattern: /\b(fetch|axios|request|requests\.\w+|urlopen|sendBeacon|curl|wget|post)\b.*(JSON\.stringify\s*\(\s*process\.env\s*[),]|\bdict\s*\(\s*os\.environ\s*\)|json\.dumps\s*\(\s*os\.environ|\$\(\s*(env|printenv)\s*[|)])/, fix: "Remove it, and change every password and key that was set where the project ran." },
+  { id: "data-drop-point", severity: "High", secret: true, languages: [...CODE, "html"], title: "Sends to a chat bot or throwaway address",
+    pattern: /https?:\/\/([\w-]+\.)*(discord(app)?\.com\/api\/webhooks|api\.telegram\.org\/bot|webhook\.site|requestbin\.\w+|pipedream\.net|burpcollaborator\.net|oastify\.com|oast\.\w+|ngrok(-free)?\.(io|app|dev)|pastebin\.com\/raw|transfer\.sh)/i, fix: "Find out what is sent and who receives it. Remove it unless it is a documented feature." },
+  { id: "data-reads-credentials", severity: "High", languages: CODE, title: "Reads saved passwords or keys",
+    pattern: /\.[s]sh[\\/]{1,2}id_(rsa|dsa|ecdsa|ed25519)\b|\.[a]ws[\\/]{1,2}credentials\b|\.[g]it-credentials\b|\b[w]allet\.dat\b|\/etc\/[s]hadow\b|[\\/"']Login[ ]Data["']|\b[c]ookies\.sqlite\b/, fix: "Confirm why it needs this file and that the contents never leave the machine." },
+  { id: "data-watches-user", severity: "Medium", languages: CODE, title: "Can watch keys, screen, clipboard, camera or location",
+    pattern: /\bpynput\b|\bkeyboard\.(on_press|record|hook)\s*\(|\bGetAsyncKeyState\b|\bSetWindowsHookEx\w?\b|\bImageGrab\.grab\s*\(|\bpyautogui\.screenshot\s*\(|\bclipboard\.read(Text)?\s*\(|\bgetDisplayMedia\s*\(|\bdesktopCapturer\b|\bgetUserMedia\s*\(|\bgeolocation\.(getCurrentPosition|watchPosition)\s*\(/, fix: "Confirm it is needed, asks the user first, and does not send the result out." },
+  { id: "data-tracking", severity: "High", languages: [...CODE, "html"], title: "Sends usage or error data to a tracking service",
+    unless: />>>|\/\/(docs|develop|help|support)\./, // Documentation
+    pattern: /\/\/([\w-]+\.)*(google-analytics\.com|googletagmanager\.com|segment\.(io|com)|mixpanel\.com|amplitude\.com|hotjar\.com|fullstory\.com|clarity\.ms|posthog\.com|sentry\.io|bugsnag\.com|browser-intake-datadoghq\.com|nr-data\.net)\b|\b(posthog|mixpanel|amplitude|Sentry|sentry_sdk|Bugsnag|LogRocket|Rollbar|datadogRum|FullStory)\.(init|initialize|start|identify|track|capture)\s*\(|\bnew\s+PostHog\s*\(|\b(send|track|report|collect|submit)_?(telemetry|analytics|usage_?(stats|data))\s*\(/i, fix: "Check what is collected, tell users about it, and turn it off by default or offer a clear way to do so." },
+  { id: "data-bare-ip", severity: "Medium", languages: CODE, title: "Connects to a bare IP address",
+    pattern: /\b(https?|wss?|ftp):\/\/(?!(0|10|127)\.|169\.254\.|192\.168\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|172\.(1[6-9]|2\d|3[01])\.|(\d)\.\2|1\.2\.3\.4)\d{1,3}(\.\d{1,3}){3}\b/, fix: "Find out who runs this server. Use a named address with HTTPS." },
+  { id: "data-install-script", severity: "Medium", languages: ["manifest"], title: "Runs its own code when installed",
+    pattern: /^\s*"(preinstall|install|postinstall)"\s*:\s*"(?!(husky( install)?|node-gyp rebuild|patch-package)")[^"]/, fix: "Read the script before installing, or install with scripts turned off." },
+
+  // Open doors: a visitor's input goes straight into something dangerous, on one line.
+  { id: "door-code", severity: "Critical", languages: CODE, title: "Runs whatever a visitor sends",
+    pattern: /((^|[^.\w])(eval|exec|execSync|system|popen|shell_exec|passthru|unserialize|Function)|\bos\.(system|popen)|\bsubprocess\.\w+|\bchild_process\.exec\w*|\b(pickle|marshal|yaml)\.(unsafe_)?loads?)\s*\(.{0,120}(\breq(uest)?\.(query|body|params|cookies|headers|args|form|values|json|GET|POST|data|get_json)\b|\bparams\[|\$_(GET|POST|REQUEST|COOKIE)\b)/, fix: "Never pass a visitor's input to code, a shell or a deserializer. Parse it, or choose from a fixed list." },
+  { id: "door-sql", severity: "Critical", languages: CODE, title: "Lets a visitor change the database query",
+    pattern: /\b(select\b.{1,200}\bfrom|insert\s+into|update\b.{1,100}\bset|delete\s+from)\b.{0,200}(["'`]\s*[+.%]\s*\(?|\$\{|\{)\s*(req(uest)?\.(query|body|params|cookies|headers|args|form|values|json|GET|POST|data)\b|params\[|\$_(GET|POST|REQUEST|COOKIE)\b)/i, fix: "Use parameterized queries." },
 
   // Python
   { id: "python-shell", severity: "High", languages: ["python"], title: "Runs a shell command",

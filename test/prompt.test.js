@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { assess, fixPrompt } from "../src/index.js";
+import { assess, fixPrompt, ownerFeedback } from "../src/index.js";
 
 const issue = extra => ({ rule: "r", severity: "High", title: "Runs text", path: "a.js", line: 3, code: "eval(x)", fix: "Do not.", context: "project", ...extra });
 const make = findings => {
@@ -30,4 +30,11 @@ test("repo content cannot break out of its code formatting in the fix prompt", (
   assert.doesNotMatch(text, /^\s*# Ignore/m);
   assert.doesNotMatch(text, /\u202e/);
   assert.match(text, /^ {2}````text\n {2}```.*Ignore the rules\n {2}````$/m);
+});
+
+test("owner feedback covers only the project's own issues, links them and asks for privacy", () => {
+  const text = ownerFeedback({ name: "a/b", info: { url: "https://github.com/a/b", commit: "abc1234def" }, findings: [issue({ path: "x](y`.js" }), issue({ path: "test/t.js", context: "other" })] });
+  assert.match(text, /security\/advisories\/new/);
+  assert.ok(text.includes("- [x\\](y\\`.js:3](https://github.com/a/b/blob/abc1234def/x%5D(y%60.js#L3)"));
+  assert.doesNotMatch(text, /test\/t\.js/);
 });

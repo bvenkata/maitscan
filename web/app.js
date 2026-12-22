@@ -3,6 +3,7 @@ import { USES, assess } from "../src/assess.js";
 import { githubSource, parseGitHubUrl } from "../src/github.js";
 import { toSarif } from "../src/sarif.js";
 import { fixPrompt } from "../src/prompt.js";
+import { ownerFeedback } from "../src/feedback.js";
 
 const MAX_FILES = 600, MAX_PLACES = 25;
 const STATES = { pass: "OK", review: "Review", block: "Blocker", unknown: "Not checked" };
@@ -87,6 +88,7 @@ function header({ info, name }) {
         h("details", { class: "export" }, h("summary", null, "Export"), h("div", null,
           button("HTML report", () => download(`${file}-report.html`, reportHtml(), "text/html")),
           button("Fix prompt (.md)", () => download(`${file}-fix.md`, fixPrompt(current.result, assess(current.result, $("use").value)), "text/markdown")),
+          button("Owner feedback (.md)", () => download(`${file}-feedback.md`, ownerFeedback(current.result), "text/markdown")),
           button("Copy summary", e => copy(e.currentTarget, summaryText())),
           button("Print or save PDF", () => print()),
           button("JSON", () => download(`${file}.json`, JSON.stringify({ ...current.result, assessment: assess(current.result, $("use").value) }, null, 2))),
@@ -121,6 +123,27 @@ function typeChart(groups) {
   const most = Math.max(1, ...groups.map(g => g.items.length));
   return chart("By type", h("ul", { class: "bars" }, groups.map(({ label, items, unknown }) => h("li", null,
     h("span", { class: "name" }, label), h("b", null, unknown && !items.length ? "Not checked" : items.length.toLocaleString("en-US")), bar(items, most)))));
+}
+
+// Where data can go: attack signs and tracking first, then the plain connections.
+const DATA_KINDS = { "data-tracking": "Tracking", "data-watches-user": "Watches user", "data-install-script": "Runs on install", "data-bare-ip": "Unknown server", "data-drop-point": "Suspicious", "data-reads-credentials": "Reads passwords" };
+const DATA_MOST = 9;
+function dataMap(findings, connections, unread) {
+  const { info } = current.result, spots = new Map();
+  for (const f of findings) {
+    const kind = f.severity === "Critical" ? "Attack sign" : DATA_KINDS[f.rule], name = f.host || f.title;
+    const spot = spots.get(kind + name);
+    if (spot) spot.n++; else spots.set(kind + name, { name, kind, f, n: 1, tone: TONES[f.severity] });
+  }
+  const flagged = new Set(findings.map(f => f.host));
+  for (const c of connections) if (!flagged.has(c.host)) spots.set(c.host, { name: c.host, kind: "Connects", f: c, n: c.places, tone: "unknown" });
+  const rows = [...spots.values()].map(({ name, kind, f, n, tone }) => h("li", null,
+    h("span", { class: `sev ${tone}` }, kind),
+    h("span", { class: "name path", title: name }, link(fileUrl(info, f.path, f.line), name)), n > 1 && h("b", null, `×${n}`)));
+  const list = h("ul", { class: "flows" }, rows.slice(0, DATA_MOST)), rest = rows.slice(DATA_MOST);
+  return h("section", { class: "chart data" }, h("h3", null, "Where your data can go"),
+    rows.length ? list : h("p", { class: "muted" }, unread ? "Not fully checked." : "No outside servers, tracking or attack signs found."),
+    rest.length > 0 && h("button", { type: "button", class: "more", onclick: e => { e.currentTarget.remove(); list.append(...rest); } }, `Show ${rest.length} more`));
 }
 
 function fileChart(own) {
@@ -169,18 +192,21 @@ function decision() {
   const { result } = current, a = assess(result, $("use").value);
   const tone = a.verdict === "clear" ? "pass" : a.verdict;
   const own = result.findings.filter(f => f.context === "project");
-  const isDependency = f => f.rule === "vulnerable-dependency", isSecret = f => f.rule.startsWith("secret-");
+  const isData = f => f.rule.startsWith("data-"), isDependency = f => f.rule === "vulnerable-dependency", isSecret = f => f.rule.startsWith("secret-");
   const found = {
     dependencies: own.filter(isDependency),
-    code: own.filter(f => !isDependency(f) && !isSecret(f)),
-    secrets: own.filter(isSecret)
+    code: own.filter(f => !isDependency(f) && !isSecret(f) && !isData(f)),
+    secrets: own.filter(isSecret),
+    data: own.filter(isData)
   };
   const unknown = id => a.checks.some(c => c.id === id && c.status === "unknown");
   return [
     h("div", { class: `answer ${tone}` }, h("h3", null, icon(tone), a.title), h("p", null, a.reason)),
+    dataMap(found.data, result.connections || [], unknown("coverage")),
     h("div", { class: "charts" },
       donut(result.findings),
       typeChart([
+        { label: "Data and tracking", items: found.data, unknown: unknown("coverage") },
         { label: "Dependencies", items: found.dependencies, unknown: unknown("dependencies") },
         { label: "Risky code", items: found.code, unknown: unknown("coverage") },
         { label: "Secrets", items: found.secrets, unknown: unknown("coverage") }]),
@@ -272,7 +298,7 @@ function evidence() {
 
   function draw() {
     const word = search.value.trim().toLowerCase();
-    const visible = inScope(scope).filter(f => (!severity.value || f.severity === severity.value) && `${f.path} ${f.title} ${f.rule} ${f.code}`.toLowerCase().includes(word));
+    const visible = inScope(scope).filter(f => (!severity.value || f.severity === severity.value) && `${f.path} ${f.title} ${f.rule} ${f.code} ${f.host || ""}`.toLowerCase().includes(word));
     said.textContent = word || severity.value ? `${count(visible.length, "finding")} shown` : "";
     groups.replaceChildren(...issueRows(visible));
     if (!visible.length) groups.append(h("p", { class: "empty" }, inScope(scope).length ? "Nothing matches these filters." : "Nothing was found here."));

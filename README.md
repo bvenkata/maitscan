@@ -5,7 +5,7 @@
 
 # MaitScan
 
-MaitScan helps you decide whether to use an open-source project. It checks the license against your planned use, dependencies with known vulnerabilities, risky code, leaked secrets and maintenance, then gives a plain answer with the evidence behind it.
+MaitScan helps you decide whether to use an open-source project. It shows where your data can go, and checks the license against your planned use, dependencies with known vulnerabilities, risky code, leaked secrets and maintenance, then gives a plain answer with the evidence behind it.
 
 It covers over 20 languages and 12 package ecosystems. It uses no AI, has no dependencies of its own, and never runs the code it scans.
 
@@ -13,7 +13,7 @@ Use it as a web page, a command-line tool or a GitHub Action.
 
 ## Quick start
 
-**Web page:** open **[bvenkata.github.io/maitscan](https://bvenkata.github.io/maitscan/)** and enter a public GitHub repo URL. There is nothing to install. The scan runs in your browser. Under **Export**, you can download the results as an HTML report, or as a Markdown prompt that a coding agent can use to fix the issues. You can also download [`docs/index.html`](docs/index.html) and open it from your computer.
+**Web page:** open **[bvenkata.github.io/maitscan](https://bvenkata.github.io/maitscan/)** and enter a public GitHub repo URL. There is nothing to install. The scan runs in your browser. Under **Export**, you can download the results as an HTML report, as a Markdown prompt that a coding agent can use to fix the issues, or as feedback to send to the project's owner. You can also download [`docs/index.html`](docs/index.html) and open it from your computer.
 
 **Command line** (Node.js 20 or newer):
 
@@ -37,13 +37,13 @@ steps:
 
 ## How it decides
 
-There is no AI and no hidden score. Six checks each get a result, and the most serious one sets the answer:
+There is no AI and no hidden score. Seven checks each get a result, and the most serious one sets the answer:
 
 | Answer | When |
 | --- | --- |
-| **Not recommended as it stands** | No license, a license that conflicts with your planned use, or a dependency that ships with the project and is malicious or has a critical vulnerability |
+| **Not recommended as it stands** | No license, a license that conflicts with your planned use, a dependency that ships with the project and is malicious or has a critical vulnerability, code that sends data to a tracking service, signs of an attack, or a visitor's input going straight to code or the database |
 | **Review before you use it** | Something needs a person to look at it, or a check could not be completed |
-| **No blockers found** | All six checks passed |
+| **No blockers found** | All seven checks passed |
 
 Findings in tests, docs and developer tools are listed separately and do not change the answer. When a lockfile does not say which packages only developers install, critical vulnerabilities lead to "Review" instead. The rules are in [`src/assess.js`](src/assess.js). License results are general information, not legal advice.
 
@@ -53,6 +53,7 @@ Findings in tests, docs and developer tools are listed separately and do not cha
 | --- | --- |
 | Languages | Python, JavaScript, TypeScript, Vue, Svelte, HTML, Java, Kotlin, Scala, Go, Ruby, PHP, C#, C, C++, Rust, Swift, Dart, Elixir, Perl, R, Lua, Solidity, shell, PowerShell |
 | Infrastructure | Dockerfile, Terraform, Kubernetes YAML, GitHub Actions workflows |
+| Data and connections | Outside servers named in the code, analytics and telemetry, access to keys, screen, camera or saved passwords, install scripts, and attack signs: hidden code that runs itself, remote shells, crypto miners, environment variables sent out |
 | Secrets | AWS, GitHub, GitLab, Slack, Stripe, Google, Anthropic, OpenAI, npm, PyPI, SendGrid, private keys, connection URLs, `.env` files, hardcoded passwords |
 
 Depth varies. Python, JavaScript and PHP have the most rules, while Swift, Dart and Kotlin have only a few. Run `maitscan --rules` for the full list.

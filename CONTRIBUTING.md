@@ -9,6 +9,16 @@ npm run check   # confirm the page is up to date and run the tests
 
 Do not edit `docs/index.html` by hand. It is built from `src/` and `web/`.
 
+## What to work on
+
+Language support is the best place to help. A language pull request should change only these files:
+
+- `src/rules.js` and `src/languages.js`
+- `test/examples.js`
+- `docs/index.html`, by running `npm run build`
+
+Please do not change the core logic: how files are scanned, how the answer is decided, or the page itself. If a language needs a change there, open an issue first. Rules whose id starts with `data-` or `door-` can turn a project red, so leave those to the maintainer too.
+
 ## Add a rule
 
 1. Add an entry to `src/rules.js`. The comment at the top explains each field.

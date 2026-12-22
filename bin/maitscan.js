@@ -33,6 +33,7 @@ function toText(r) {
     for (const c of r.assessment.checks) lines.push(`  ${c.status.padEnd(8)} ${c.label}: ${clean(c.summary)}`);
     lines.push("");
   }
+  if (r.connections.length) lines.push(`Outside servers named in the code: ${r.connections.map(c => clean(c.host)).join(", ")}`, "");
   for (const f of r.findings) lines.push(
     `[${f.severity}] ${clean(f.title)} (${f.rule})${f.context === "other" ? " [tests, docs or tooling]" : ""}`,
     `  at ${clean(f.path)}${f.line ? ":" + f.line : ""}`,

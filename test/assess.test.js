@@ -71,3 +71,28 @@ test("development tools in lockfiles do not block", async () => {
   const malicious = async url => ({ ok: true, status: 200, json: async () => url.includes("/vulns/") ? {} : { results: [{ vulns: [{ id: "MAL-1" }] }] } });
   assert.equal(status(assess(await run(yarn, {}, { fetcher: malicious }), "closed", NOW), "dependencies"), "block");
 });
+
+test("data check: attack signs and tracking block, watching the user needs review, plain connections pass", async () => {
+  const check = async files => assess(await run(files), "closed", NOW);
+  const attack = await check({ "a.js": 'eval(atob("eA=="))' });
+  assert.equal(attack.verdict, "block");
+  assert.match(attack.reason, /data and connections/);
+  assert.equal(status(await check({ "test/a.js": 'eval(atob("eA=="))' }), "data"), "pass");
+  assert.equal(status(await check({ "a.js": "Sentry.init({ dsn })" }), "data"), "block");
+  assert.equal(status(await check({ "a.py": "from pynput import keyboard" }), "data"), "review");
+  const plain = await check({ "a.js": 'fetch("https://api.acme.io/v1")' });
+  assert.equal(plain.verdict, "clear");
+  assert.match(plain.checks.find(c => c.id === "data").summary, /1 outside server: api\.acme\.io/);
+});
+
+test("a visitor's input reaching code or the database blocks, and is reported once", async () => {
+  const r = await run({ "a.js": "eval(req.body.x)", "b.py": 'cur.execute(f"SELECT * FROM t WHERE id={request.args}")' });
+  assert.deepEqual(r.findings.map(f => f.rule), ["door-code", "door-sql"]);
+  assert.equal(status(assess(r, "closed", NOW), "code"), "block");
+  assert.equal(status(assess(await run({ "a.js": "eval(x)" }), "closed", NOW), "code"), "review");
+});
+
+test("outside servers are listed once, without links, local addresses or passwords", async () => {
+  const r = await run({ "a.py": 'requests.get("https://api.acme.io/a")\nrequests.get("https://user:pw@api.acme.io/b")\nrequests.get("http://localhost:80")\nsee = "https://docs.acme.io"\n# requests.get("https://old.acme.io")', "b.go": 'const apiURL = "https://two.acme.io"', "docs/c.js": 'fetch("https://docs-only.acme.io")' });
+  assert.deepEqual(r.connections.map(c => `${c.host} ${c.path}:${c.line} ${c.places}`), ["api.acme.io a.py:1 2", "two.acme.io b.go:1 1"]);
+});

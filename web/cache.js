@@ -1,6 +1,6 @@
 // Keeps recent results in this browser, so opening the same project again is instant.
 // Results expire quickly because new vulnerabilities are published every day.
-const CACHE_KEY = "maitscan-results-1", CACHE_FOR = 60 * 60 * 1000, CACHE_MOST = 8;
+const CACHE_KEY = "maitscan-results-2", CACHE_FOR = 60 * 60 * 1000, CACHE_MOST = 8;
 const cacheName = t => `${t.owner}/${t.repo}@${t.ref || ""}`.toLowerCase();
 
 function cacheRead() {

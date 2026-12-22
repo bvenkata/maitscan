@@ -56,9 +56,9 @@
     <table class="rules">
       <thead><tr><th scope="col">Answer</th><th scope="col">When you see it</th></tr></thead>
       <tbody>
-        <tr><th scope="row">Not recommended as it stands</th><td>There is no license, the license conflicts with your planned use, or a dependency that ships with the project is malicious or has a critical vulnerability.</td></tr>
+        <tr><th scope="row">Not recommended as it stands</th><td>There is no license, the license conflicts with your planned use, a dependency that ships with the project is malicious or has a critical vulnerability, the code sends data to a tracking service or shows signs of an attack, or an attacker could easily break in because a visitor's input goes straight to code or the database.</td></tr>
         <tr><th scope="row">Review before you use it</th><td>Something needs a person to look at it, or a check could not be completed. A check that did not run never counts as a pass.</td></tr>
-        <tr><th scope="row">No blockers found</th><td>All six checks passed.</td></tr>
+        <tr><th scope="row">No blockers found</th><td>All seven checks passed.</td></tr>
       </tbody>
     </table>
     <p>Problems in tests, docs and developer tools are listed separately and do not change the answer, because they are not usually part of what you would run. Stars and popularity are shown but never counted.</p>
@@ -67,7 +67,7 @@
     <details>
     <summary>What it cannot tell you</summary>
     <div class="inside">
-    <p>Code is matched against known patterns one line at a time, so expect some false alarms and some missed problems. Deliberately hidden harmful code can get through. License results are general information, not legal advice. If you install a library, your package manager may choose different dependency versions from the ones checked here.</p>
+    <p>Code is matched against known patterns one line at a time, so expect some false alarms and some missed problems. Deliberately hidden harmful code can get through, and servers whose address is built while the program runs are not listed. License results are general information, not legal advice. If you install a library, your package manager may choose different dependency versions from the ones checked here.</p>
     </div>
     </details>
     <details>

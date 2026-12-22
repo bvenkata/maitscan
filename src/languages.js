@@ -26,13 +26,14 @@ export const LANGUAGES = {
   terraform: /\.(tf|tfvars)$/i,
   workflow: /(^|\/)\.github\/workflows\/[^/]+\.ya?ml$|(^|\/)action\.ya?ml$/i,
   yaml: /\.ya?ml$/i,
+  manifest: /(^|\/)package\.json$/i,
   dotenv: /(^|\/)\.env[^/]*$/i,
   config: /\.(json|toml|ini|cfg|conf|properties|xml|gradle|txt|pem|key|sql|ipynb)$/i
 };
 
 const HASH = new Set(["python", "ruby", "elixir", "perl", "r", "shell", "powershell", "docker", "terraform", "workflow", "yaml", "dotenv"]);
 const SLASH = new Set(["javascript", "java", "kotlin", "scala", "go", "php", "csharp", "c", "rust", "swift", "dart", "solidity"]);
-const NOT_SOURCE = new Set(["config", "yaml", "dotenv", "html"]);
+const NOT_SOURCE = new Set(["config", "manifest", "yaml", "dotenv", "html"]);
 
 export const SKIP_PATH = /(^|\/)(node_modules|bower_components|vendor|third_party|dist|build|target|\.git|\.venv|venv|__pycache__|\.tox|Pods|\.gradle|\.terraform)\/|\.min\.js$/;
 

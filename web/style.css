@@ -79,7 +79,7 @@ input[type=text], input[type=search], select { width: 100%; height: 46px; paddin
 .export summary { height: 30px; padding: 0 10px; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; font-size: 12px; font-weight: 400; }
 .static { padding-block: 24px; }
 .static .slice { pointer-events: none; }
-.export > div { position: absolute; right: 0; z-index: 1; display: grid; gap: 6px; margin-top: 6px; padding: 8px; width: 150px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.export > div { position: absolute; right: 0; z-index: 1; display: grid; gap: 6px; margin-top: 6px; padding: 8px; width: 170px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
 .facts .again { padding: 0; line-height: inherit; }
 .facts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; font-size: 14px; color: var(--text-muted); }
 
@@ -91,6 +91,13 @@ input[type=text], input[type=search], select { width: 100%; height: 46px; paddin
 .charts { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 10px; margin-top: 10px; }
 .chart { padding: 20px; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
 .chart h3 { margin-bottom: 14px; font-size: 14px; color: var(--text-muted); }
+.data { margin-top: 10px; }
+.flows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px 24px; }
+.flows li { display: flex; gap: 10px; align-items: baseline; min-width: 0; }
+.flows .sev { flex: none; min-width: 108px; }
+.flows .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flows b { font-size: 12px; color: var(--text-muted); }
+.checks > :first-child { grid-column: 1 / -1; }
 .bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .bars li, .bars :is(button, .button) { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: baseline; min-width: 0; }
 .bars li:has(button, .button) { display: block; }

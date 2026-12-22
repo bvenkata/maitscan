@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-eUPm9hF6521WrMoauBHB0Ic15aRdOE4EEoQkvdTcQ0s='; style-src 'sha256-0fNILY08+ZHnb3pyLFjHSwLsHFznJHpHGQnOll1qRN8='; img-src data:; connect-src https://api.github.com https://raw.githubusercontent.com https://api.osv.dev; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-JbgKS08CyKLEgDjlEep6YKjPx7RQSlwvWj7IFrBhG/g='; style-src 'sha256-taDng4CLNMv16PCKCPc8Udtuki8Eq7Je1+KGv5cdmyE='; img-src data:; connect-src https://api.github.com https://raw.githubusercontent.com https://api.osv.dev; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="description" content="Check a public GitHub project before you depend on it: license, known vulnerabilities, risky code, leaked secrets and maintenance.">
@@ -90,7 +90,7 @@ input[type=text], input[type=search], select { width: 100%; height: 46px; paddin
 .export summary { height: 30px; padding: 0 10px; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; font-size: 12px; font-weight: 400; }
 .static { padding-block: 24px; }
 .static .slice { pointer-events: none; }
-.export > div { position: absolute; right: 0; z-index: 1; display: grid; gap: 6px; margin-top: 6px; padding: 8px; width: 150px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.export > div { position: absolute; right: 0; z-index: 1; display: grid; gap: 6px; margin-top: 6px; padding: 8px; width: 170px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
 .facts .again { padding: 0; line-height: inherit; }
 .facts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; font-size: 14px; color: var(--text-muted); }
 
@@ -102,6 +102,13 @@ input[type=text], input[type=search], select { width: 100%; height: 46px; paddin
 .charts { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 10px; margin-top: 10px; }
 .chart { padding: 20px; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
 .chart h3 { margin-bottom: 14px; font-size: 14px; color: var(--text-muted); }
+.data { margin-top: 10px; }
+.flows { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px 24px; }
+.flows li { display: flex; gap: 10px; align-items: baseline; min-width: 0; }
+.flows .sev { flex: none; min-width: 108px; }
+.flows .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flows b { font-size: 12px; color: var(--text-muted); }
+.checks > :first-child { grid-column: 1 / -1; }
 .bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
 .bars li, .bars :is(button, .button) { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: baseline; min-width: 0; }
 .bars li:has(button, .button) { display: block; }
@@ -289,9 +296,9 @@ footer { background: var(--surface); border-top: 1px solid var(--border); paddin
     <table class="rules">
       <thead><tr><th scope="col">Answer</th><th scope="col">When you see it</th></tr></thead>
       <tbody>
-        <tr><th scope="row">Not recommended as it stands</th><td>There is no license, the license conflicts with your planned use, or a dependency that ships with the project is malicious or has a critical vulnerability.</td></tr>
+        <tr><th scope="row">Not recommended as it stands</th><td>There is no license, the license conflicts with your planned use, a dependency that ships with the project is malicious or has a critical vulnerability, the code sends data to a tracking service or shows signs of an attack, or an attacker could easily break in because a visitor's input goes straight to code or the database.</td></tr>
         <tr><th scope="row">Review before you use it</th><td>Something needs a person to look at it, or a check could not be completed. A check that did not run never counts as a pass.</td></tr>
-        <tr><th scope="row">No blockers found</th><td>All six checks passed.</td></tr>
+        <tr><th scope="row">No blockers found</th><td>All seven checks passed.</td></tr>
       </tbody>
     </table>
     <p>Problems in tests, docs and developer tools are listed separately and do not change the answer, because they are not usually part of what you would run. Stars and popularity are shown but never counted.</p>
@@ -300,7 +307,7 @@ footer { background: var(--surface); border-top: 1px solid var(--border); paddin
     <details>
     <summary>What it cannot tell you</summary>
     <div class="inside">
-    <p>Code is matched against known patterns one line at a time, so expect some false alarms and some missed problems. Deliberately hidden harmful code can get through. License results are general information, not legal advice. If you install a library, your package manager may choose different dependency versions from the ones checked here.</p>
+    <p>Code is matched against known patterns one line at a time, so expect some false alarms and some missed problems. Deliberately hidden harmful code can get through, and servers whose address is built while the program runs are not listed. License results are general information, not legal advice. If you install a library, your package manager may choose different dependency versions from the ones checked here.</p>
     </div>
     </details>
     <details>
@@ -345,13 +352,14 @@ const LANGUAGES = {
   terraform: /\.(tf|tfvars)$/i,
   workflow: /(^|\/)\.github\/workflows\/[^/]+\.ya?ml$|(^|\/)action\.ya?ml$/i,
   yaml: /\.ya?ml$/i,
+  manifest: /(^|\/)package\.json$/i,
   dotenv: /(^|\/)\.env[^/]*$/i,
   config: /\.(json|toml|ini|cfg|conf|properties|xml|gradle|txt|pem|key|sql|ipynb)$/i
 };
 
 const HASH = new Set(["python", "ruby", "elixir", "perl", "r", "shell", "powershell", "docker", "terraform", "workflow", "yaml", "dotenv"]);
 const SLASH = new Set(["javascript", "java", "kotlin", "scala", "go", "php", "csharp", "c", "rust", "swift", "dart", "solidity"]);
-const NOT_SOURCE = new Set(["config", "yaml", "dotenv", "html"]);
+const NOT_SOURCE = new Set(["config", "manifest", "yaml", "dotenv", "html"]);
 
 const SKIP_PATH = /(^|\/)(node_modules|bower_components|vendor|third_party|dist|build|target|\.git|\.venv|venv|__pycache__|\.tox|Pods|\.gradle|\.terraform)\/|\.min\.js$/;
 
@@ -384,6 +392,7 @@ function isComment(line, languages) {
 // secret: true means matched lines are never shown in a report.
 // Each rule needs a matching and a non-matching example in test/examples.js.
 const JVM = ["java", "kotlin", "scala"];
+const CODE = [...JVM, "python", "javascript", "go", "ruby", "php", "csharp", "c", "rust", "swift", "dart", "elixir", "perl", "r", "lua", "shell", "powershell"];
 
 const RULES = [
   // Secrets, in any file
@@ -415,6 +424,37 @@ const RULES = [
     fix: "Move it to an environment variable." },
   { id: "secret-dotenv", severity: "Medium", secret: true, languages: ["dotenv"], title: "Possible secret in a committed .env file",
     pattern: /^\s*(export\s+)?\w*(PASSWORD|SECRET|TOKEN|API_?KEY)\w*=(?!["']?(\$|<|your|example|change|xxx))[^\s#]{8,}/i, fix: "Remove the file from git and replace the value." },
+
+  // Where data goes: attack signs, tracking and unexpected destinations.
+  // Critical here means an attack sign that makes the project "not recommended", so keep those narrow.
+  // Letters in brackets stop MaitScan from matching its own rules.
+  { id: "data-hidden-code", severity: "Critical", languages: CODE, title: "Decodes hidden text and runs it",
+    pattern: /(^|[^.\w])(eval|exec|execSync|Function|iex|Invoke-Expression|loadstring|assert)\b[\s("']{1,4}.{0,80}(\batob\s*\(|b64decode\s*\(|base64_decode\s*\(|FromBase64String\s*\(|\bBuffer\.from\s*\([^)]{0,200}["'](base64|hex)["']|\bbytes\.fromhex\s*\(|\bunhexlify\s*\()|\bbase64\s+(-d|-D|--decode)\b[^|]{0,80}\|\s*(sudo\s+)?(ba|z)?sh\b/, fix: "Decode the text by hand to see what it runs. Remove it unless there is a clear, documented reason." },
+  { id: "data-remote-shell", severity: "Critical", languages: CODE, title: "Gives someone else remote control",
+    pattern: /\b(ba|z)?sh\s+-i\b.{0,40}\/dev\/[t]cp\/|\b(nc|ncat|netcat)\s+(-\w+\s+){0,4}-\w*[ec]\s+\S{0,20}\b(ba|z)?sh\b/, fix: "Remove it. If the project ever ran on your machine, treat that machine as compromised." },
+  { id: "data-miner", severity: "Critical", languages: [...CODE, "html", "docker", "yaml"], title: "Mines cryptocurrency",
+    pattern: /\bstratum\+(tcp|ssl):\/\/|\b[c]oinhive\b|\b[x]mrig\b/i, fix: "Remove it." },
+  { id: "data-env-sent", severity: "Critical", languages: CODE, title: "Sends all environment variables out",
+    pattern: /\b(fetch|axios|request|requests\.\w+|urlopen|sendBeacon|curl|wget|post)\b.*(JSON\.stringify\s*\(\s*process\.env\s*[),]|\bdict\s*\(\s*os\.environ\s*\)|json\.dumps\s*\(\s*os\.environ|\$\(\s*(env|printenv)\s*[|)])/, fix: "Remove it, and change every password and key that was set where the project ran." },
+  { id: "data-drop-point", severity: "High", secret: true, languages: [...CODE, "html"], title: "Sends to a chat bot or throwaway address",
+    pattern: /https?:\/\/([\w-]+\.)*(discord(app)?\.com\/api\/webhooks|api\.telegram\.org\/bot|webhook\.site|requestbin\.\w+|pipedream\.net|burpcollaborator\.net|oastify\.com|oast\.\w+|ngrok(-free)?\.(io|app|dev)|pastebin\.com\/raw|transfer\.sh)/i, fix: "Find out what is sent and who receives it. Remove it unless it is a documented feature." },
+  { id: "data-reads-credentials", severity: "High", languages: CODE, title: "Reads saved passwords or keys",
+    pattern: /\.[s]sh[\\/]{1,2}id_(rsa|dsa|ecdsa|ed25519)\b|\.[a]ws[\\/]{1,2}credentials\b|\.[g]it-credentials\b|\b[w]allet\.dat\b|\/etc\/[s]hadow\b|[\\/"']Login[ ]Data["']|\b[c]ookies\.sqlite\b/, fix: "Confirm why it needs this file and that the contents never leave the machine." },
+  { id: "data-watches-user", severity: "Medium", languages: CODE, title: "Can watch keys, screen, clipboard, camera or location",
+    pattern: /\bpynput\b|\bkeyboard\.(on_press|record|hook)\s*\(|\bGetAsyncKeyState\b|\bSetWindowsHookEx\w?\b|\bImageGrab\.grab\s*\(|\bpyautogui\.screenshot\s*\(|\bclipboard\.read(Text)?\s*\(|\bgetDisplayMedia\s*\(|\bdesktopCapturer\b|\bgetUserMedia\s*\(|\bgeolocation\.(getCurrentPosition|watchPosition)\s*\(/, fix: "Confirm it is needed, asks the user first, and does not send the result out." },
+  { id: "data-tracking", severity: "High", languages: [...CODE, "html"], title: "Sends usage or error data to a tracking service",
+    unless: />>>|\/\/(docs|develop|help|support)\./, // Documentation
+    pattern: /\/\/([\w-]+\.)*(google-analytics\.com|googletagmanager\.com|segment\.(io|com)|mixpanel\.com|amplitude\.com|hotjar\.com|fullstory\.com|clarity\.ms|posthog\.com|sentry\.io|bugsnag\.com|browser-intake-datadoghq\.com|nr-data\.net)\b|\b(posthog|mixpanel|amplitude|Sentry|sentry_sdk|Bugsnag|LogRocket|Rollbar|datadogRum|FullStory)\.(init|initialize|start|identify|track|capture)\s*\(|\bnew\s+PostHog\s*\(|\b(send|track|report|collect|submit)_?(telemetry|analytics|usage_?(stats|data))\s*\(/i, fix: "Check what is collected, tell users about it, and turn it off by default or offer a clear way to do so." },
+  { id: "data-bare-ip", severity: "Medium", languages: CODE, title: "Connects to a bare IP address",
+    pattern: /\b(https?|wss?|ftp):\/\/(?!(0|10|127)\.|169\.254\.|192\.168\.|192\.0\.2\.|198\.51\.100\.|203\.0\.113\.|172\.(1[6-9]|2\d|3[01])\.|(\d)\.\2|1\.2\.3\.4)\d{1,3}(\.\d{1,3}){3}\b/, fix: "Find out who runs this server. Use a named address with HTTPS." },
+  { id: "data-install-script", severity: "Medium", languages: ["manifest"], title: "Runs its own code when installed",
+    pattern: /^\s*"(preinstall|install|postinstall)"\s*:\s*"(?!(husky( install)?|node-gyp rebuild|patch-package)")[^"]/, fix: "Read the script before installing, or install with scripts turned off." },
+
+  // Open doors: a visitor's input goes straight into something dangerous, on one line.
+  { id: "door-code", severity: "Critical", languages: CODE, title: "Runs whatever a visitor sends",
+    pattern: /((^|[^.\w])(eval|exec|execSync|system|popen|shell_exec|passthru|unserialize|Function)|\bos\.(system|popen)|\bsubprocess\.\w+|\bchild_process\.exec\w*|\b(pickle|marshal|yaml)\.(unsafe_)?loads?)\s*\(.{0,120}(\breq(uest)?\.(query|body|params|cookies|headers|args|form|values|json|GET|POST|data|get_json)\b|\bparams\[|\$_(GET|POST|REQUEST|COOKIE)\b)/, fix: "Never pass a visitor's input to code, a shell or a deserializer. Parse it, or choose from a fixed list." },
+  { id: "door-sql", severity: "Critical", languages: CODE, title: "Lets a visitor change the database query",
+    pattern: /\b(select\b.{1,200}\bfrom|insert\s+into|update\b.{1,100}\bset|delete\s+from)\b.{0,200}(["'`]\s*[+.%]\s*\(?|\$\{|\{)\s*(req(uest)?\.(query|body|params|cookies|headers|args|form|values|json|GET|POST|data)\b|params\[|\$_(GET|POST|REQUEST|COOKIE)\b)/i, fix: "Use parameterized queries." },
 
   // Python
   { id: "python-shell", severity: "High", languages: ["python"], title: "Runs a shell command",
@@ -868,6 +908,24 @@ async function checkDependencies(deps, fetcher = fetch) {
   return { findings, checked: unique.length, missingDetails: all.length - details.size };
 }
 
+// src/connections.js
+// Lists the outside servers that code names as a place to connect to. These are facts, not
+// problems. An address that is built while the program runs cannot be seen this way.
+const CALL = /\b(fetch|axios|got|request|requests|httpx|aiohttp|session|urlopen|urlretrieve|Request|http|https|client|HttpClient|WebClient|RestTemplate|URI|URL|Uri|curl|wget|curl_init|file_get_contents|sendBeacon|WebSocket|EventSource|XMLHttpRequest|open|reqwest|Net::HTTP|HTTParty|Faraday|Invoke-WebRequest|Invoke-RestMethod|download\w*|upload\w*|post|connect)\b[^"'`]{0,60}["'`]?$/i;
+const SETTING = /\b\w*(api|base|endpoint|server|host|webhook|collector|ingest|upload|backend|remote|registry)\w*["']?\s*(:\s*\w+\s*)?[:=]{1,2}>?\s*["'`]?$/i;
+const CONSTANT = /(^|[^\w.])[A-Z][A-Z0-9_]+\s*=\s*["'`]?$/;
+const ADDRESS = /\b(?:https?|wss?):\/\/(?:[^\s/@"'`]*@)?([a-z0-9][a-z0-9.-]*\.[a-z0-9-]*[a-z0-9])/i;
+const NOT_OUTSIDE = /(^|\.)(localhost|local|internal|test|invalid|example|example\.(com|org|net))$|^(0|10|127)\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^(www\.)?w3\.org$|^schemas?\./i;
+
+const hostIn = line => line.match(ADDRESS)?.[1].toLowerCase();
+
+function connectionIn(line) {
+  const match = line.match(ADDRESS), host = match?.[1].toLowerCase();
+  if (!host || NOT_OUTSIDE.test(host)) return;
+  const before = line.slice(Math.max(0, match.index - 120), match.index);
+  return CALL.test(before) || SETTING.test(before) || CONSTANT.test(before) ? host : undefined;
+}
+
 // src/scan.js
 
 const SEVERITIES = ["Critical", "High", "Medium", "Low"];
@@ -877,22 +935,27 @@ const MAX_SOURCE_SIZE = 500000, MAX_DEPENDENCY_SIZE = 10000000;
 function scanText(path, text, { allowIgnore = false } = {}) {
   const languages = languagesOf(path);
   const rules = RULES.filter(r => r.languages === "*" || r.languages.some(l => languages.includes(l)));
-  const findings = [];
+  const findings = [], connections = [], code = isSource(path);
   let longLines = 0;
   text.split(/\r?\n/).forEach((line, i) => {
     if (line.length > MAX_LINE) { longLines++; return; }
     const comment = isComment(line, languages);
+    const host = code && !comment && connectionIn(line);
+    if (host) connections.push({ host, path, line: i + 1 });
     const hits = rules.filter(r => (r.secret || !comment) && r.pattern.test(line) && !r.unless?.test(line));
     if (!hits.length) return;
+    // An open door already says what the general rule for the same line would.
+    if (hits.some(r => r.id.startsWith("door-"))) for (let j = hits.length; j--;) if (/-(eval|shell|sql|deserialize)$/.test(hits[j].id) && !hits[j].id.startsWith("door-")) hits.splice(j, 1);
     // A secret on the line hides the line for every rule that matched it.
     const hide = hits.some(r => r.secret);
     for (const r of hits) {
       if (allowIgnore && line.includes(`maitscan-ignore: ${r.id}`)) continue;
       findings.push({ rule: r.id, severity: r.severity, title: r.title, path, line: i + 1,
-        code: hide ? "(line hidden, it may contain a secret)" : line.trim().slice(0, 160), fix: r.fix });
+        code: hide ? "(line hidden, it may contain a secret)" : line.trim().slice(0, 160), fix: r.fix,
+        ...(r.id.startsWith("data-") && hostIn(line) && { host: hostIn(line) }) });
     }
   });
-  return { findings, longLines };
+  return { findings, connections, longLines };
 }
 
 // Good-practice files. Shown for information; they do not affect the verdict.
@@ -923,7 +986,7 @@ async function scan(source, { maxFiles = Infinity, offline = false, allowIgnore 
     .sort((a, b) => rank(a) - rank(b) || (a.path < b.path ? -1 : 1));
   const files = sized.slice(0, maxFiles);
 
-  const findings = [], deps = [], notes = [...(source.notes || [])], languages = {};
+  const findings = [], found = [], deps = [], notes = [...(source.notes || [])], languages = {};
   let complete = !notes.length, filesScanned = 0, longLineFiles = 0;
   const unread = [], unparsed = [], manifests = [], project = path => !isSupportFile(path);
   let longLineProject = 0;
@@ -932,6 +995,7 @@ async function scan(source, { maxFiles = Infinity, offline = false, allowIgnore 
     try { text = await source.read(f.path); } catch { unread.push(f.path); return; }
     const result = scanText(f.path, text, { allowIgnore });
     findings.push(...result.findings);
+    if (project(f.path)) found.push(...result.connections);
     if (result.longLines) { longLineFiles++; if (project(f.path) && isSource(f.path)) longLineProject++; }
     const ecosystem = project(f.path) && manifestEcosystem(f.path, text);
     if (ecosystem) manifests.push({ path: f.path, ecosystem });
@@ -973,9 +1037,16 @@ async function scan(source, { maxFiles = Infinity, offline = false, allowIgnore 
     missedProject: eligible.filter(f => project(f.path) && !read.has(f.path)).length + unparsed.filter(project).length
   };
 
+  // One entry for each server, with the first place that names it.
+  found.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0) || a.line - b.line);
+  const connections = [...new Set(found.map(c => c.host))].map(host => {
+    const places = found.filter(c => c.host === host);
+    return { ...places[0], places: places.length };
+  });
+
   findings.sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity)
     || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0) || (a.line || 0) - (b.line || 0));
-  return { name: source.name, info: source.info, findings, notes, complete, filesScanned, dependenciesChecked, languages, coverage,
+  return { name: source.name, info: source.info, findings, connections, notes, complete, filesScanned, dependenciesChecked, languages, coverage,
     dependencies: { status, unpinned }, signals: signalsOf(listed) };
 }
 
@@ -1057,13 +1128,31 @@ function dependencyCheck(result) {
 }
 
 function findingCheck(result, id, label, wanted, words, action) {
-  const all = result.findings.filter(f => f.rule !== "vulnerable-dependency" && f.rule.startsWith("secret-") === wanted);
+  const all = result.findings.filter(f => f.rule !== "vulnerable-dependency" && !f.rule.startsWith("data-") && f.rule.startsWith("secret-") === wanted);
   const main = all.filter(f => f.context === "project");
   const serious = main.filter(f => f.severity === "Critical" || f.severity === "High" || wanted).length;
   const other = all.length > main.length ? ` ${all.length - main.length} more in tests, docs or tooling.` : "";
+  const doors = main.filter(f => f.rule.startsWith("door-") || f.rule === "php-include").length;
+  if (doors) return { id, label, status: "block", summary: `An attacker could easily break in: ${plural(doors, "place passes", "places pass")} a visitor's input straight to code, a file or the database.${other}`, action: "Do not put this project online until the places marked as open to visitors are fixed." };
   return serious
     ? { id, label, status: "review", summary: `${plural(serious, ...words)} in the project's own code.${other}`, action }
     : { id, label, status: "pass", summary: `${main.length ? `Nothing rated high. ${plural(main.length, "lower-rated match", "lower-rated matches")} to be aware of.` : "Nothing matched in the project's own code."}${other}` };
+}
+
+// What the project does with data. Attack signs and sending data out block; the rest needs a look.
+const SENDS_OUT = new Set(["data-tracking", "data-drop-point"]);
+function dataCheck({ findings, connections = [] }) {
+  const make = (status, summary, action) => ({ id: "data", label: "Data and connections", status, summary, action });
+  const all = findings.filter(f => f.rule.startsWith("data-")), main = all.filter(f => f.context === "project");
+  const titles = list => [...new Set(list.map(f => f.title.toLowerCase()))].join("; ");
+  const hosts = connections.map(c => c.host);
+  const servers = hosts.length ? ` Its code names ${plural(hosts.length, "outside server")}: ${hosts.slice(0, 5).join(", ")}${hosts.length > 5 ? " and more" : ""}.` : " Its code names no outside servers.";
+  const other = all.length > main.length ? ` ${all.length - main.length} more in tests, docs or tooling.` : "";
+  const attack = main.filter(f => f.severity === "Critical"), sends = main.filter(f => SENDS_OUT.has(f.rule));
+  if (attack.length) return make("block", `${plural(attack.length, "sign")} of an attack: ${titles(attack)}.${servers}${other}`, "Do not run this project until someone has read the lines marked as attack signs. Security tools can contain such lines for good reasons.");
+  if (sends.length) return make("block", `It can send data out, in ${plural(sends.length, "place")}: ${titles(sends)}.${servers}${other}`, "Find out what data is sent and to whom, and turn it off before you use the project. Tools made for tracking contain such lines for good reasons.");
+  if (main.length) return make("review", `${plural(main.length, "place")} to look at: ${titles(main)}.${servers}${other}`, "Check what data is sent, who receives it, and whether you can turn it off.");
+  return make("pass", `No tracking or attack signs matched.${servers}${other}`);
 }
 
 function coverageCheck({ coverage }) {
@@ -1078,6 +1167,7 @@ function coverageCheck({ coverage }) {
 
 function assess(result, use = "closed", now = Date.now()) {
   const checks = [
+    dataCheck(result),
     licenseCheck(result.info, use),
     dependencyCheck(result),
     findingCheck(result, "code", "Risky code", false, ["high-rated pattern", "high-rated patterns"], "Open the high-rated code findings and check whether outside input can reach them."),
@@ -1093,7 +1183,7 @@ function assess(result, use = "closed", now = Date.now()) {
   const open = [...names("review"), ...names("unknown")];
   const reason = verdict === "block" ? `Resolve this first: ${list(names("block"))}.`
     : verdict === "review" ? `Nothing here rules it out, but these need a closer look: ${list(open)}.`
-    : "All six checks passed. This is a good starting point, not proof that the project is safe.";
+    : "All seven checks passed. This is a good starting point, not proof that the project is safe.";
   return { use, verdict, title, reason, checks, actions: checks.filter(c => c.action).sort((a, b) => (b.status === "block") - (a.status === "block")).map(c => c.action) };
 }
 
@@ -1244,10 +1334,36 @@ function fixPrompt(result, assessment) {
   ].join("\n");
 }
 
+// src/feedback.js
+// Turns scan results into a message for the project's owner: what to fix and how.
+
+const SHOWN = 5;
+
+function ownerFeedback(result) {
+  const { info, name } = result, main = result.findings.filter(f => f.context === "project");
+  const groups = new Map();
+  for (const f of main) groups.set(f.rule, [...(groups.get(f.rule) || []), f]);
+  const more = (items, what) => items.length > SHOWN ? [`- and ${items.length - SHOWN} more ${what}`] : [];
+  const place = f => `${info.url}/blob/${info.commit}/${f.path.split("/").map(encodeURIComponent).join("/")}#L${f.line}`;
+  const sections = [...groups].flatMap(([rule, items]) => rule === "vulnerable-dependency"
+    ? [`### Dependencies with known vulnerabilities (${items.length})`, "", "Suggested fix: update them.", "",
+      ...items.slice(0, SHOWN).map(f => `- ${quoted(`${f.package} ${f.version}`)}: ${f.severity.toLowerCase()}, ${f.fixed.length ? `fixed in ${f.fixed.slice(0, 4).map(quoted).join(", ")}` : "no fixed version listed"}`), ...more(items, "packages"), ""]
+    : [`### ${items[0].title} (${items.length})`, "", `Suggested fix: ${items[0].fix}`, "", ...items.slice(0, SHOWN).map(f => `- [${oneLine(`${f.path}:${f.line}`).replace(/[\\[\]`<>*_]/g, "\\$&")}](${place(f)})`), ...more(items, "places"), ""]);
+  return [
+    "# Before you send this", "",
+    "- Open each link and remove anything that is a false alarm.",
+    `- These are security problems, so send them privately: ${info.url}/security/advisories/new, or the contact in the project's security policy. Use a public issue only if the owner asks for one.`,
+    "- Copy the message below this line.", "", "---", "",
+    `**Subject: Security feedback for ${oneLine(name)}**`, "",
+    `Hello, thank you for ${quoted(name)}. I checked commit ${quoted(info.commit.slice(0, 7))} with MaitScan, an automated scanner, before using the project. ${main.length ? "These points may be worth fixing. Some could be false alarms, so please judge them yourself." : "It found nothing to fix in the project's own code."}`, "",
+    ...sections, "Thank you for your work on this project.", ""
+  ].join("\n");
+}
+
 // web/cache.js
 // Keeps recent results in this browser, so opening the same project again is instant.
 // Results expire quickly because new vulnerabilities are published every day.
-const CACHE_KEY = "maitscan-results-1", CACHE_FOR = 60 * 60 * 1000, CACHE_MOST = 8;
+const CACHE_KEY = "maitscan-results-2", CACHE_FOR = 60 * 60 * 1000, CACHE_MOST = 8;
 const cacheName = t => `${t.owner}/${t.repo}@${t.ref || ""}`.toLowerCase();
 
 function cacheRead() {
@@ -1433,6 +1549,7 @@ function header({ info, name }) {
         h("details", { class: "export" }, h("summary", null, "Export"), h("div", null,
           button("HTML report", () => download(`${file}-report.html`, reportHtml(), "text/html")),
           button("Fix prompt (.md)", () => download(`${file}-fix.md`, fixPrompt(current.result, assess(current.result, $("use").value)), "text/markdown")),
+          button("Owner feedback (.md)", () => download(`${file}-feedback.md`, ownerFeedback(current.result), "text/markdown")),
           button("Copy summary", e => copy(e.currentTarget, summaryText())),
           button("Print or save PDF", () => print()),
           button("JSON", () => download(`${file}.json`, JSON.stringify({ ...current.result, assessment: assess(current.result, $("use").value) }, null, 2))),
@@ -1467,6 +1584,27 @@ function typeChart(groups) {
   const most = Math.max(1, ...groups.map(g => g.items.length));
   return chart("By type", h("ul", { class: "bars" }, groups.map(({ label, items, unknown }) => h("li", null,
     h("span", { class: "name" }, label), h("b", null, unknown && !items.length ? "Not checked" : items.length.toLocaleString("en-US")), bar(items, most)))));
+}
+
+// Where data can go: attack signs and tracking first, then the plain connections.
+const DATA_KINDS = { "data-tracking": "Tracking", "data-watches-user": "Watches user", "data-install-script": "Runs on install", "data-bare-ip": "Unknown server", "data-drop-point": "Suspicious", "data-reads-credentials": "Reads passwords" };
+const DATA_MOST = 9;
+function dataMap(findings, connections, unread) {
+  const { info } = current.result, spots = new Map();
+  for (const f of findings) {
+    const kind = f.severity === "Critical" ? "Attack sign" : DATA_KINDS[f.rule], name = f.host || f.title;
+    const spot = spots.get(kind + name);
+    if (spot) spot.n++; else spots.set(kind + name, { name, kind, f, n: 1, tone: TONES[f.severity] });
+  }
+  const flagged = new Set(findings.map(f => f.host));
+  for (const c of connections) if (!flagged.has(c.host)) spots.set(c.host, { name: c.host, kind: "Connects", f: c, n: c.places, tone: "unknown" });
+  const rows = [...spots.values()].map(({ name, kind, f, n, tone }) => h("li", null,
+    h("span", { class: `sev ${tone}` }, kind),
+    h("span", { class: "name path", title: name }, link(fileUrl(info, f.path, f.line), name)), n > 1 && h("b", null, `×${n}`)));
+  const list = h("ul", { class: "flows" }, rows.slice(0, DATA_MOST)), rest = rows.slice(DATA_MOST);
+  return h("section", { class: "chart data" }, h("h3", null, "Where your data can go"),
+    rows.length ? list : h("p", { class: "muted" }, unread ? "Not fully checked." : "No outside servers, tracking or attack signs found."),
+    rest.length > 0 && h("button", { type: "button", class: "more", onclick: e => { e.currentTarget.remove(); list.append(...rest); } }, `Show ${rest.length} more`));
 }
 
 function fileChart(own) {
@@ -1515,18 +1653,21 @@ function decision() {
   const { result } = current, a = assess(result, $("use").value);
   const tone = a.verdict === "clear" ? "pass" : a.verdict;
   const own = result.findings.filter(f => f.context === "project");
-  const isDependency = f => f.rule === "vulnerable-dependency", isSecret = f => f.rule.startsWith("secret-");
+  const isData = f => f.rule.startsWith("data-"), isDependency = f => f.rule === "vulnerable-dependency", isSecret = f => f.rule.startsWith("secret-");
   const found = {
     dependencies: own.filter(isDependency),
-    code: own.filter(f => !isDependency(f) && !isSecret(f)),
-    secrets: own.filter(isSecret)
+    code: own.filter(f => !isDependency(f) && !isSecret(f) && !isData(f)),
+    secrets: own.filter(isSecret),
+    data: own.filter(isData)
   };
   const unknown = id => a.checks.some(c => c.id === id && c.status === "unknown");
   return [
     h("div", { class: `answer ${tone}` }, h("h3", null, icon(tone), a.title), h("p", null, a.reason)),
+    dataMap(found.data, result.connections || [], unknown("coverage")),
     h("div", { class: "charts" },
       donut(result.findings),
       typeChart([
+        { label: "Data and tracking", items: found.data, unknown: unknown("coverage") },
         { label: "Dependencies", items: found.dependencies, unknown: unknown("dependencies") },
         { label: "Risky code", items: found.code, unknown: unknown("coverage") },
         { label: "Secrets", items: found.secrets, unknown: unknown("coverage") }]),
@@ -1618,7 +1759,7 @@ function evidence() {
 
   function draw() {
     const word = search.value.trim().toLowerCase();
-    const visible = inScope(scope).filter(f => (!severity.value || f.severity === severity.value) && `${f.path} ${f.title} ${f.rule} ${f.code}`.toLowerCase().includes(word));
+    const visible = inScope(scope).filter(f => (!severity.value || f.severity === severity.value) && `${f.path} ${f.title} ${f.rule} ${f.code} ${f.host || ""}`.toLowerCase().includes(word));
     said.textContent = word || severity.value ? `${count(visible.length, "finding")} shown` : "";
     groups.replaceChildren(...issueRows(visible));
     if (!visible.length) groups.append(h("p", { class: "empty" }, inScope(scope).length ? "Nothing matches these filters." : "Nothing was found here."));

@@ -1,6 +1,7 @@
 import { RULES } from "./rules.js";
 import { SKIP_PATH, isComment, isSource, isSupportFile, languagesOf } from "./languages.js";
 import { isDependencyFile, manifestEcosystem, parseDependencies } from "./dependencies.js";
+import { connectionIn, hostIn } from "./connections.js";
 import { checkDependencies, eachLimit } from "./osv.js";
 
 export const SEVERITIES = ["Critical", "High", "Medium", "Low"];
@@ -10,22 +11,27 @@ const MAX_SOURCE_SIZE = 500000, MAX_DEPENDENCY_SIZE = 10000000;
 export function scanText(path, text, { allowIgnore = false } = {}) {
   const languages = languagesOf(path);
   const rules = RULES.filter(r => r.languages === "*" || r.languages.some(l => languages.includes(l)));
-  const findings = [];
+  const findings = [], connections = [], code = isSource(path);
   let longLines = 0;
   text.split(/\r?\n/).forEach((line, i) => {
     if (line.length > MAX_LINE) { longLines++; return; }
     const comment = isComment(line, languages);
+    const host = code && !comment && connectionIn(line);
+    if (host) connections.push({ host, path, line: i + 1 });
     const hits = rules.filter(r => (r.secret || !comment) && r.pattern.test(line) && !r.unless?.test(line));
     if (!hits.length) return;
+    // An open door already says what the general rule for the same line would.
+    if (hits.some(r => r.id.startsWith("door-"))) for (let j = hits.length; j--;) if (/-(eval|shell|sql|deserialize)$/.test(hits[j].id) && !hits[j].id.startsWith("door-")) hits.splice(j, 1);
     // A secret on the line hides the line for every rule that matched it.
     const hide = hits.some(r => r.secret);
     for (const r of hits) {
       if (allowIgnore && line.includes(`maitscan-ignore: ${r.id}`)) continue;
       findings.push({ rule: r.id, severity: r.severity, title: r.title, path, line: i + 1,
-        code: hide ? "(line hidden, it may contain a secret)" : line.trim().slice(0, 160), fix: r.fix });
+        code: hide ? "(line hidden, it may contain a secret)" : line.trim().slice(0, 160), fix: r.fix,
+        ...(r.id.startsWith("data-") && hostIn(line) && { host: hostIn(line) }) });
     }
   });
-  return { findings, longLines };
+  return { findings, connections, longLines };
 }
 
 // Good-practice files. Shown for information; they do not affect the verdict.
@@ -56,7 +62,7 @@ export async function scan(source, { maxFiles = Infinity, offline = false, allow
     .sort((a, b) => rank(a) - rank(b) || (a.path < b.path ? -1 : 1));
   const files = sized.slice(0, maxFiles);
 
-  const findings = [], deps = [], notes = [...(source.notes || [])], languages = {};
+  const findings = [], found = [], deps = [], notes = [...(source.notes || [])], languages = {};
   let complete = !notes.length, filesScanned = 0, longLineFiles = 0;
   const unread = [], unparsed = [], manifests = [], project = path => !isSupportFile(path);
   let longLineProject = 0;
@@ -65,6 +71,7 @@ export async function scan(source, { maxFiles = Infinity, offline = false, allow
     try { text = await source.read(f.path); } catch { unread.push(f.path); return; }
     const result = scanText(f.path, text, { allowIgnore });
     findings.push(...result.findings);
+    if (project(f.path)) found.push(...result.connections);
     if (result.longLines) { longLineFiles++; if (project(f.path) && isSource(f.path)) longLineProject++; }
     const ecosystem = project(f.path) && manifestEcosystem(f.path, text);
     if (ecosystem) manifests.push({ path: f.path, ecosystem });
@@ -106,8 +113,15 @@ export async function scan(source, { maxFiles = Infinity, offline = false, allow
     missedProject: eligible.filter(f => project(f.path) && !read.has(f.path)).length + unparsed.filter(project).length
   };
 
+  // One entry for each server, with the first place that names it.
+  found.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0) || a.line - b.line);
+  const connections = [...new Set(found.map(c => c.host))].map(host => {
+    const places = found.filter(c => c.host === host);
+    return { ...places[0], places: places.length };
+  });
+
   findings.sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity)
     || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0) || (a.line || 0) - (b.line || 0));
-  return { name: source.name, info: source.info, findings, notes, complete, filesScanned, dependenciesChecked, languages, coverage,
+  return { name: source.name, info: source.info, findings, connections, notes, complete, filesScanned, dependenciesChecked, languages, coverage,
     dependencies: { status, unpinned }, signals: signalsOf(listed) };
 }

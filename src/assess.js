@@ -75,13 +75,31 @@ function dependencyCheck(result) {
 }
 
 function findingCheck(result, id, label, wanted, words, action) {
-  const all = result.findings.filter(f => f.rule !== "vulnerable-dependency" && f.rule.startsWith("secret-") === wanted);
+  const all = result.findings.filter(f => f.rule !== "vulnerable-dependency" && !f.rule.startsWith("data-") && f.rule.startsWith("secret-") === wanted);
   const main = all.filter(f => f.context === "project");
   const serious = main.filter(f => f.severity === "Critical" || f.severity === "High" || wanted).length;
   const other = all.length > main.length ? ` ${all.length - main.length} more in tests, docs or tooling.` : "";
+  const doors = main.filter(f => f.rule.startsWith("door-") || f.rule === "php-include").length;
+  if (doors) return { id, label, status: "block", summary: `An attacker could easily break in: ${plural(doors, "place passes", "places pass")} a visitor's input straight to code, a file or the database.${other}`, action: "Do not put this project online until the places marked as open to visitors are fixed." };
   return serious
     ? { id, label, status: "review", summary: `${plural(serious, ...words)} in the project's own code.${other}`, action }
     : { id, label, status: "pass", summary: `${main.length ? `Nothing rated high. ${plural(main.length, "lower-rated match", "lower-rated matches")} to be aware of.` : "Nothing matched in the project's own code."}${other}` };
+}
+
+// What the project does with data. Attack signs and sending data out block; the rest needs a look.
+const SENDS_OUT = new Set(["data-tracking", "data-drop-point"]);
+function dataCheck({ findings, connections = [] }) {
+  const make = (status, summary, action) => ({ id: "data", label: "Data and connections", status, summary, action });
+  const all = findings.filter(f => f.rule.startsWith("data-")), main = all.filter(f => f.context === "project");
+  const titles = list => [...new Set(list.map(f => f.title.toLowerCase()))].join("; ");
+  const hosts = connections.map(c => c.host);
+  const servers = hosts.length ? ` Its code names ${plural(hosts.length, "outside server")}: ${hosts.slice(0, 5).join(", ")}${hosts.length > 5 ? " and more" : ""}.` : " Its code names no outside servers.";
+  const other = all.length > main.length ? ` ${all.length - main.length} more in tests, docs or tooling.` : "";
+  const attack = main.filter(f => f.severity === "Critical"), sends = main.filter(f => SENDS_OUT.has(f.rule));
+  if (attack.length) return make("block", `${plural(attack.length, "sign")} of an attack: ${titles(attack)}.${servers}${other}`, "Do not run this project until someone has read the lines marked as attack signs. Security tools can contain such lines for good reasons.");
+  if (sends.length) return make("block", `It can send data out, in ${plural(sends.length, "place")}: ${titles(sends)}.${servers}${other}`, "Find out what data is sent and to whom, and turn it off before you use the project. Tools made for tracking contain such lines for good reasons.");
+  if (main.length) return make("review", `${plural(main.length, "place")} to look at: ${titles(main)}.${servers}${other}`, "Check what data is sent, who receives it, and whether you can turn it off.");
+  return make("pass", `No tracking or attack signs matched.${servers}${other}`);
 }
 
 function coverageCheck({ coverage }) {
@@ -96,6 +114,7 @@ function coverageCheck({ coverage }) {
 
 export function assess(result, use = "closed", now = Date.now()) {
   const checks = [
+    dataCheck(result),
     licenseCheck(result.info, use),
     dependencyCheck(result),
     findingCheck(result, "code", "Risky code", false, ["high-rated pattern", "high-rated patterns"], "Open the high-rated code findings and check whether outside input can reach them."),
@@ -111,6 +130,6 @@ export function assess(result, use = "closed", now = Date.now()) {
   const open = [...names("review"), ...names("unknown")];
   const reason = verdict === "block" ? `Resolve this first: ${list(names("block"))}.`
     : verdict === "review" ? `Nothing here rules it out, but these need a closer look: ${list(open)}.`
-    : "All six checks passed. This is a good starting point, not proof that the project is safe.";
+    : "All seven checks passed. This is a good starting point, not proof that the project is safe.";
   return { use, verdict, title, reason, checks, actions: checks.filter(c => c.action).sort((a, b) => (b.status === "block") - (a.status === "block")).map(c => c.action) };
 }
