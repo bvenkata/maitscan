@@ -64,9 +64,6 @@ input[type=text], input[type=search], select { width: 100%; height: 46px; paddin
 .examples { margin-top: 16px; font-size: 14px; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
 .examples button, .again { border: 0; background: none; padding: 4px 0; color: var(--accent-strong); text-decoration: underline; text-underline-offset: 3px; }
 .error { margin-top: 16px; padding: 12px 16px; border-radius: 8px; background: var(--danger-bg); color: var(--danger); }
-#progress { margin-top: 20px; }
-progress { width: 100%; height: 8px; accent-color: var(--accent-strong); }
-#status { margin-top: 6px; color: var(--text-muted); font-size: 14px; }
 
 #report { padding-bottom: 24px; }
 .repo { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; align-items: start; }

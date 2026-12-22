@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-MjhqZlsZDjDqQkvBbhJys99Z1Ad4uCCS2ceKlsyFhsU='; style-src 'sha256-aL9s5oc2tdJuu1JM5ANiNDpRiYNhifldXsDRuAapoz4='; img-src data:; connect-src https://api.github.com https://raw.githubusercontent.com https://api.osv.dev; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-eUPm9hF6521WrMoauBHB0Ic15aRdOE4EEoQkvdTcQ0s='; style-src 'sha256-0fNILY08+ZHnb3pyLFjHSwLsHFznJHpHGQnOll1qRN8='; img-src data:; connect-src https://api.github.com https://raw.githubusercontent.com https://api.osv.dev; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="description" content="Check a public GitHub project before you depend on it: license, known vulnerabilities, risky code, leaked secrets and maintenance.">
@@ -75,9 +75,6 @@ input[type=text], input[type=search], select { width: 100%; height: 46px; paddin
 .examples { margin-top: 16px; font-size: 14px; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
 .examples button, .again { border: 0; background: none; padding: 4px 0; color: var(--accent-strong); text-decoration: underline; text-underline-offset: 3px; }
 .error { margin-top: 16px; padding: 12px 16px; border-radius: 8px; background: var(--danger-bg); color: var(--danger); }
-#progress { margin-top: 20px; }
-progress { width: 100%; height: 8px; accent-color: var(--accent-strong); }
-#status { margin-top: 6px; color: var(--text-muted); font-size: 14px; }
 
 #report { padding-bottom: 24px; }
 .repo { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; align-items: start; }
@@ -216,27 +213,29 @@ footer { background: var(--surface); border-top: 1px solid var(--border); paddin
   details { break-inside: avoid; }
 }
 
-/* The animation played once when a scan finishes. See web/reveal.js. */
-.reveal { position: fixed; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; gap: 28px; overflow: hidden; background: color-mix(in srgb, var(--bg) 60%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+/* The shield shown while a scan runs. See web/reveal.js. */
+.reveal { --tone: var(--accent-strong); position: fixed; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; gap: 28px; overflow: hidden; background: color-mix(in srgb, var(--bg) 62%, transparent); -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); animation: appear .25s ease-out; }
+.reveal.pass { --tone: var(--success); }
+.reveal.review { --tone: var(--warning); }
+.reveal.block { --tone: var(--danger); }
 .stage { position: relative; width: 220px; height: 224px; display: grid; place-items: center; }
 .stage > * { position: absolute; }
-.outline { inset: 0; fill: none; stroke: var(--tone); stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
-.outline path { stroke-dasharray: 1; animation: draw .4s cubic-bezier(.6,0,.2,1) both; }
-.outer { stroke-width: 14; }
-.inner { stroke-width: 6; animation-delay: .06s !important; }
-.beam { left: -20px; right: -20px; top: 0; height: 3px; border-radius: 2px; background: var(--tone); animation: beam .36s .08s ease-in-out both; }
-.stamp { color: var(--tone); animation: stamp .3s .36s cubic-bezier(.2,1.6,.4,1) both; }
+.outline { inset: 0; fill: none; stroke: var(--tone); stroke-width: 14; stroke-linecap: round; stroke-linejoin: round; overflow: visible; transition: stroke .2s; }
+.outline .thin { stroke-width: 6; }
+.faint { opacity: .16; }
+.drawn { stroke-dasharray: 1 2; stroke-dashoffset: 1; }
+.stamp { color: var(--tone); animation: stamp .3s cubic-bezier(.2,1.6,.4,1) both; }
 .stamp svg { display: block; width: 104px; height: 104px; }
 .flash, .ring, .spark { opacity: 0; } /* Unseen until their moment. */
 .flash, .ring { width: 200px; height: 200px; border-radius: 50%; }
-.flash { background: var(--tone); animation: flash .55s .38s ease-out forwards; }
-.ring { border: 3px solid var(--tone); animation: ring .65s .38s ease-out forwards; }
-.ring.late { animation-delay: .47s; }
+.flash { background: var(--tone); animation: flash .55s ease-out forwards; }
+.ring { border: 3px solid var(--tone); animation: ring .65s ease-out forwards; }
+.ring.late { animation-delay: .09s; }
 .spark { width: 10px; height: 4px; border-radius: 2px; background: var(--high); }
 .spark.long { width: 26px; background: var(--tone); }
-.reveal p { font-size: clamp(22px, 5vw, 36px); font-weight: 600; letter-spacing: -.02em; text-align: center; color: var(--tone); animation: rise .3s .4s cubic-bezier(.2,.9,.25,1) both; }
-@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
-@keyframes beam { 0% { transform: translateY(0); opacity: 0; } 15%, 85% { opacity: 1; } 100% { transform: translateY(221px); opacity: 0; } }
+.reveal p { min-height: 44px; font-size: 16px; font-variant-numeric: tabular-nums; text-align: center; }
+.answered p { font-size: clamp(22px, 5vw, 36px); line-height: 44px; font-weight: 600; letter-spacing: -.02em; color: var(--tone); animation: rise .3s cubic-bezier(.2,.9,.25,1); }
+@keyframes appear { from { opacity: 0; } }
 @keyframes stamp { from { transform: scale(3); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes flash { from { transform: scale(.4); opacity: .35; } to { transform: scale(5); opacity: 0; } }
 @keyframes ring { from { transform: scale(.5); opacity: 1; } to { transform: scale(3.6); opacity: 0; } }
@@ -272,10 +271,6 @@ footer { background: var(--surface); border-top: 1px solid var(--border); paddin
       <button id="go" class="primary">Scan</button>
     </form>
     <p id="error" class="error" role="alert" hidden></p>
-    <div id="progress" hidden>
-      <progress id="bar" max="1" aria-label="Scan progress"></progress>
-      <p id="status" role="status"></p>
-    </div>
     <p id="examples" class="examples">Try:
       <button type="button" data-repo="pallets/flask">pallets/flask</button>
       <button type="button" data-repo="expressjs/express">expressjs/express</button>
@@ -1274,10 +1269,12 @@ function cacheSave(target, result, time) {
 }
 
 // web/reveal.js
-// The animation played once when a scan finishes. To remove it, delete this file and
-// web/reveal.css, their names in scripts/build.js, and the reveal() call in web/app.js.
+// The shield shown over the blurred page. It draws itself while a scan runs, then
+// shows the answer and clears to leave the report.
 const SHIELD = "M256 36 C316 78 376 96 444 100 V256 C444 368 370 438 256 484 C142 438 68 368 68 256 V100 C136 96 196 78 256 36 Z";
-const LIFT_AT = 950, LIFT = 350; // When the blur starts to clear, and for how long.
+const LIFT_AT = 1050, LIFT = 350; // After the answer shows: when the blur starts to clear, and for how long.
+const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+const pause = ms => new Promise(done => setTimeout(done, ms));
 
 function countUp(node, delay) {
   const total = Number(node.textContent.replace(/\D/g, ""));
@@ -1293,39 +1290,62 @@ function countUp(node, delay) {
   setTimeout(() => requestAnimationFrame(step), delay);
 }
 
-function reveal(tone, title) {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+function openShield() {
   const line = attributes => shape("path", { d: SHIELD, pathLength: 1, ...attributes });
-  const sparks = Array.from({ length: 40 }, (_, i) => h("i", { class: i % 3 ? "spark" : "spark long" }));
-  const cover = h("div", { class: `reveal ${tone}`, "aria-hidden": "true" },
-    h("div", { class: "stage" },
-      h("b", { class: "flash" }), h("b", { class: "ring" }), h("b", { class: "ring late" }), sparks,
-      shape("svg", { viewBox: "0 0 512 520", class: "outline" }, line({ class: "outer" }), line({ class: "inner", transform: "translate(256 260) scale(.87) translate(-256 -260)" })),
-      h("b", { class: "beam" }),
-      h("div", { class: "stamp" }, icon(tone))),
-    h("p", null, title));
+  const inner = { transform: "translate(256 260) scale(.87) translate(-256 -260)" };
+  const drawn = [line({ class: "drawn" }), line({ class: "drawn thin", ...inner })];
+  const stage = h("div", { class: "stage", "aria-hidden": "true" },
+    shape("svg", { viewBox: "0 0 512 520", class: "outline" }, line({ class: "faint" }), line({ class: "faint thin", ...inner }), ...drawn));
+  const text = h("p", { role: "status" }, "Starting…");
+  const cover = h("div", { class: "reveal" }, stage, text);
   document.body.append(cover);
-  sparks.forEach((spark, i) => {
-    const angle = i / sparks.length * 360 + Math.random() * 8, far = 170 + Math.random() * 190;
-    spark.animate([
-      { transform: `rotate(${angle}deg) translateX(40px) scaleX(.4)`, opacity: 1 },
-      { transform: `rotate(${angle}deg) translateX(${far}px) scaleX(1)`, opacity: 1, offset: .6 },
-      { transform: `rotate(${angle}deg) translateX(${far + 40}px) scaleX(0)`, opacity: 0 }
-    ], { duration: 600, delay: 380, easing: "cubic-bezier(.1,.8,.3,1)", fill: "forwards" });
+  // Each stage glides to its share of the outline. A stage of unknown length slows down as it nears its end.
+  const draw = (part, ms, easing = "linear") => drawn.forEach(path => {
+    path.style.transition = `stroke-dashoffset ${calm() ? 0 : ms}ms ${easing}`;
+    path.style.strokeDashoffset = 1 - part;
   });
-  cover.addEventListener("click", () => cover.remove());
-  // The report stays in view behind the blur, so the screen never goes blank.
-  const clear = { opacity: 0, backdropFilter: "blur(0px)" }, blurred = { opacity: 1, backdropFilter: "blur(12px)" };
-  cover.animate([clear, blurred], { duration: 200, easing: "ease-out" });
-  cover.animate([blurred, clear], { duration: LIFT, delay: LIFT_AT, easing: "ease-in-out", fill: "forwards" }).finished.then(() => cover.remove(), () => {});
-  $("report").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+  cover.getBoundingClientRect(); // Lets the first stage animate from empty.
 
-  // The charts fill as the blur clears.
-  const fill = (node, frames, delay) => node.animate(frames, { duration: 600, delay: LIFT_AT + delay, easing: "cubic-bezier(.2,.9,.25,1)", fill: "backwards" });
-  document.querySelectorAll("#report .slice").forEach((slice, i) =>
-    fill(slice, [{ strokeDasharray: "0 403" }, { strokeDasharray: slice.getAttribute("stroke-dasharray") }], i * 60));
-  document.querySelectorAll("#report .bar i").forEach(part => fill(part, [{ width: "0" }, { width: part.style.width }], 60));
-  document.querySelectorAll("#report .middle strong, #report .legend b").forEach(node => countUp(node, LIFT_AT));
+  return {
+    progress(message, part) {
+      text.textContent = message;
+      if (part === undefined) draw(0.12, 4000, "ease-out");
+      else if (part < 1) draw(0.12 + part * 0.58, 400);
+      else draw(0.96, 20000, "cubic-bezier(.1,.6,.3,1)");
+    },
+    async complete() {
+      draw(1, 400, "ease-out");
+      await pause(calm() ? 0 : 400);
+    },
+    close() { cover.remove(); },
+    answer(tone, title) {
+      if (calm()) return cover.remove();
+      cover.classList.add("answered", tone);
+      text.textContent = title;
+      const sparks = Array.from({ length: 40 }, (_, i) => h("i", { class: i % 3 ? "spark" : "spark long" }));
+      stage.prepend(h("b", { class: "flash" }), h("b", { class: "ring" }), h("b", { class: "ring late" }), ...sparks);
+      stage.append(h("div", { class: "stamp" }, icon(tone)));
+      sparks.forEach((spark, i) => {
+        const angle = i / sparks.length * 360 + Math.random() * 8, far = 170 + Math.random() * 190;
+        spark.animate([
+          { transform: `rotate(${angle}deg) translateX(40px) scaleX(.4)`, opacity: 1 },
+          { transform: `rotate(${angle}deg) translateX(${far}px) scaleX(1)`, opacity: 1, offset: .6 },
+          { transform: `rotate(${angle}deg) translateX(${far + 40}px) scaleX(0)`, opacity: 0 }
+        ], { duration: 650, easing: "cubic-bezier(.1,.8,.3,1)", fill: "forwards" });
+      });
+      cover.addEventListener("click", () => cover.remove());
+      cover.animate([{ opacity: 1, backdropFilter: "blur(5px)" }, { opacity: 0, backdropFilter: "blur(0px)" }],
+        { duration: LIFT, delay: LIFT_AT, easing: "ease-in-out", fill: "forwards" }).finished.then(() => cover.remove(), () => {});
+      $("report").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300 });
+
+      // The charts fill as the blur clears.
+      const fill = (node, frames, delay) => node.animate(frames, { duration: 600, delay: LIFT_AT + delay, easing: "cubic-bezier(.2,.9,.25,1)", fill: "backwards" });
+      document.querySelectorAll("#report .slice").forEach((slice, i) =>
+        fill(slice, [{ strokeDasharray: "0 403" }, { strokeDasharray: slice.getAttribute("stroke-dasharray") }], i * 60));
+      document.querySelectorAll("#report .bar i").forEach(part => fill(part, [{ width: "0" }, { width: part.style.width }], 60));
+      document.querySelectorAll("#report .middle strong, #report .legend b").forEach(node => countUp(node, LIFT_AT));
+    }
+  };
 }
 
 // web/app.js
@@ -1629,39 +1649,32 @@ function fail(text) {
   $("error").hidden = !text;
 }
 
-function present() {
-  showReport();
-  const { verdict, title } = assess(current.result, $("use").value);
-  reveal(verdict === "clear" ? "pass" : verdict, title);
-  history.replaceState(null, "", shareUrl());
-}
-
 async function start(target, fresh = false) {
   if ($("go").disabled) return;
   fail("");
-  const saved = !fresh && cached(target);
-  if (saved) {
-    current = { result: saved.result, target, time: saved.time, saved: true };
-    return present();
-  }
-  current = null;
-  $("report").hidden = true;
   $("go").disabled = true;
-  $("progress").hidden = false;
-  $("bar").removeAttribute("value");
+  const shield = openShield();
   try {
-    const result = await scan(githubSource(target), { maxFiles: MAX_FILES, onProgress(text, part) {
-      $("status").textContent = text;
-      if (part !== undefined) $("bar").value = part * 0.9;
-    } });
-    current = { result, target, time: Date.now() };
-    cacheSave(target, result, current.time);
-    present();
+    const saved = !fresh && cached(target);
+    let next = saved && { result: saved.result, target, time: saved.time, saved: true };
+    if (!next) {
+      current = null;
+      $("report").hidden = true;
+      const result = await scan(githubSource(target), { maxFiles: MAX_FILES, onProgress: shield.progress });
+      next = { result, target, time: Date.now() };
+      cacheSave(target, result, next.time);
+    }
+    await shield.complete();
+    current = next;
+    showReport();
+    const { verdict, title } = assess(current.result, $("use").value);
+    shield.answer(verdict === "clear" ? "pass" : verdict, title);
+    history.replaceState(null, "", shareUrl());
   } catch (err) {
+    shield.close();
     fail(err instanceof TypeError ? "Could not reach GitHub. Check your connection, ad blocker, VPN or firewall, then try again." : err.message);
   } finally {
     $("go").disabled = false;
-    $("progress").hidden = true;
   }
 }
 

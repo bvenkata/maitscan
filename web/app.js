@@ -303,39 +303,32 @@ function fail(text) {
   $("error").hidden = !text;
 }
 
-function present() {
-  showReport();
-  const { verdict, title } = assess(current.result, $("use").value);
-  reveal(verdict === "clear" ? "pass" : verdict, title);
-  history.replaceState(null, "", shareUrl());
-}
-
 async function start(target, fresh = false) {
   if ($("go").disabled) return;
   fail("");
-  const saved = !fresh && cached(target);
-  if (saved) {
-    current = { result: saved.result, target, time: saved.time, saved: true };
-    return present();
-  }
-  current = null;
-  $("report").hidden = true;
   $("go").disabled = true;
-  $("progress").hidden = false;
-  $("bar").removeAttribute("value");
+  const shield = openShield();
   try {
-    const result = await scan(githubSource(target), { maxFiles: MAX_FILES, onProgress(text, part) {
-      $("status").textContent = text;
-      if (part !== undefined) $("bar").value = part * 0.9;
-    } });
-    current = { result, target, time: Date.now() };
-    cacheSave(target, result, current.time);
-    present();
+    const saved = !fresh && cached(target);
+    let next = saved && { result: saved.result, target, time: saved.time, saved: true };
+    if (!next) {
+      current = null;
+      $("report").hidden = true;
+      const result = await scan(githubSource(target), { maxFiles: MAX_FILES, onProgress: shield.progress });
+      next = { result, target, time: Date.now() };
+      cacheSave(target, result, next.time);
+    }
+    await shield.complete();
+    current = next;
+    showReport();
+    const { verdict, title } = assess(current.result, $("use").value);
+    shield.answer(verdict === "clear" ? "pass" : verdict, title);
+    history.replaceState(null, "", shareUrl());
   } catch (err) {
+    shield.close();
     fail(err instanceof TypeError ? "Could not reach GitHub. Check your connection, ad blocker, VPN or firewall, then try again." : err.message);
   } finally {
     $("go").disabled = false;
-    $("progress").hidden = true;
   }
 }
 
