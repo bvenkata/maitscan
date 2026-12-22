@@ -6,7 +6,7 @@ Use it as a web page, a command-line tool or a GitHub Action.
 
 ## Quick start
 
-**Web page:** download [`docs/index.html`](docs/index.html), open it in a browser and enter a public GitHub repo URL. There is nothing to install.
+**Web page:** open **[bvenkata.github.io/maitscan](https://bvenkata.github.io/maitscan/)** and enter a public GitHub repo URL. There is nothing to install. The scan runs in your browser. You can also download [`docs/index.html`](docs/index.html) and open it from your computer.
 
 **Command line** (Node.js 20 or newer):
 
