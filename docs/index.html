@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fWv1265twf9aN43BY9Bf9VhxRUBVX9TJ8vYUBlvh8TE='; style-src 'sha256-Ny1RRuuba9FvoDhLmCN+6TcOmkwrEUCUiXZMIPEQ164='; img-src data:; connect-src https://api.github.com https://raw.githubusercontent.com https://api.osv.dev; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-MjhqZlsZDjDqQkvBbhJys99Z1Ad4uCCS2ceKlsyFhsU='; style-src 'sha256-aL9s5oc2tdJuu1JM5ANiNDpRiYNhifldXsDRuAapoz4='; img-src data:; connect-src https://api.github.com https://raw.githubusercontent.com https://api.osv.dev; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="description" content="Check a public GitHub project before you depend on it: license, known vulnerabilities, risky code, leaked secrets and maintenance.">
@@ -73,7 +73,7 @@ input[type=text], input[type=search], select { width: 100%; height: 46px; paddin
 .primary:hover { background: var(--accent-hover); }
 .primary:disabled { opacity: .6; cursor: default; }
 .examples { margin-top: 16px; font-size: 14px; color: var(--text-muted); display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
-.examples button { border: 0; background: none; padding: 4px 0; color: var(--accent-strong); text-decoration: underline; text-underline-offset: 3px; }
+.examples button, .again { border: 0; background: none; padding: 4px 0; color: var(--accent-strong); text-decoration: underline; text-underline-offset: 3px; }
 .error { margin-top: 16px; padding: 12px 16px; border-radius: 8px; background: var(--danger-bg); color: var(--danger); }
 #progress { margin-top: 20px; }
 progress { width: 100%; height: 8px; accent-color: var(--accent-strong); }
@@ -94,6 +94,7 @@ progress { width: 100%; height: 8px; accent-color: var(--accent-strong); }
 .static { padding-block: 24px; }
 .static .slice { pointer-events: none; }
 .export > div { position: absolute; right: 0; z-index: 1; display: grid; gap: 6px; margin-top: 6px; padding: 8px; width: 150px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+.facts .again { padding: 0; line-height: inherit; }
 .facts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; font-size: 14px; color: var(--text-muted); }
 
 .answer { display: flex; flex-wrap: wrap; gap: 4px 24px; align-items: center; margin-top: 16px; padding: 14px 20px; background: var(--tone-bg); border: 1px solid var(--border); border-radius: 8px; }
@@ -216,24 +217,24 @@ footer { background: var(--surface); border-top: 1px solid var(--border); paddin
 }
 
 /* The animation played once when a scan finishes. See web/reveal.js. */
-.reveal { position: fixed; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; gap: 28px; overflow: hidden; background: var(--bg); }
+.reveal { position: fixed; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; gap: 28px; overflow: hidden; background: color-mix(in srgb, var(--bg) 60%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .stage { position: relative; width: 220px; height: 224px; display: grid; place-items: center; }
 .stage > * { position: absolute; }
 .outline { inset: 0; fill: none; stroke: var(--tone); stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
-.outline path { stroke-dasharray: 1; animation: draw .65s cubic-bezier(.6,0,.2,1) both; }
+.outline path { stroke-dasharray: 1; animation: draw .4s cubic-bezier(.6,0,.2,1) both; }
 .outer { stroke-width: 14; }
-.inner { stroke-width: 6; animation-delay: .12s !important; }
-.beam { left: -20px; right: -20px; top: 0; height: 3px; border-radius: 2px; background: var(--tone); animation: beam .6s .25s ease-in-out both; }
-.stamp { color: var(--tone); animation: stamp .45s .78s cubic-bezier(.2,1.6,.4,1) both; }
+.inner { stroke-width: 6; animation-delay: .06s !important; }
+.beam { left: -20px; right: -20px; top: 0; height: 3px; border-radius: 2px; background: var(--tone); animation: beam .36s .08s ease-in-out both; }
+.stamp { color: var(--tone); animation: stamp .3s .36s cubic-bezier(.2,1.6,.4,1) both; }
 .stamp svg { display: block; width: 104px; height: 104px; }
 .flash, .ring, .spark { opacity: 0; } /* Unseen until their moment. */
 .flash, .ring { width: 200px; height: 200px; border-radius: 50%; }
-.flash { background: var(--tone); animation: flash .7s .8s ease-out forwards; }
-.ring { border: 3px solid var(--tone); animation: ring .9s .8s ease-out forwards; }
-.ring.late { animation-delay: .95s; }
+.flash { background: var(--tone); animation: flash .55s .38s ease-out forwards; }
+.ring { border: 3px solid var(--tone); animation: ring .65s .38s ease-out forwards; }
+.ring.late { animation-delay: .47s; }
 .spark { width: 10px; height: 4px; border-radius: 2px; background: var(--high); }
 .spark.long { width: 26px; background: var(--tone); }
-.reveal p { font-size: clamp(22px, 5vw, 36px); font-weight: 600; letter-spacing: -.02em; text-align: center; color: var(--tone); animation: rise .5s .88s cubic-bezier(.2,.9,.25,1) both; }
+.reveal p { font-size: clamp(22px, 5vw, 36px); font-weight: 600; letter-spacing: -.02em; text-align: center; color: var(--tone); animation: rise .3s .4s cubic-bezier(.2,.9,.25,1) both; }
 @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes beam { 0% { transform: translateY(0); opacity: 0; } 15%, 85% { opacity: 1; } 100% { transform: translateY(221px); opacity: 0; } }
 @keyframes stamp { from { transform: scale(3); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -310,7 +311,7 @@ footer { background: var(--surface); border-top: 1px solid var(--border); paddin
     <details>
     <summary>Your privacy</summary>
     <div class="inside">
-    <p>The check runs in your browser, and MaitScan has no server of its own. Your browser contacts GitHub to read the project and <a href="https://osv.dev" rel="noopener">OSV</a>, a public vulnerability database, to look up dependencies. There are no cookies, analytics or accounts.</p>
+    <p>The check runs in your browser, and MaitScan has no server of its own. Your browser contacts GitHub to read the project and <a href="https://osv.dev" rel="noopener">OSV</a>, a public vulnerability database, to look up dependencies. Recent results are kept in your browser for an hour, so they open faster. There are no cookies, analytics or accounts.</p>
     </div>
     </details>
   </section>
@@ -1248,11 +1249,35 @@ function fixPrompt(result, assessment) {
   ].join("\n");
 }
 
+// web/cache.js
+// Keeps recent results in this browser, so opening the same project again is instant.
+// Results expire quickly because new vulnerabilities are published every day.
+const CACHE_KEY = "maitscan-results-1", CACHE_FOR = 60 * 60 * 1000, CACHE_MOST = 8;
+const cacheName = t => `${t.owner}/${t.repo}@${t.ref || ""}`.toLowerCase();
+
+function cacheRead() {
+  try {
+    const list = JSON.parse(localStorage.getItem(CACHE_KEY)), now = Date.now();
+    return Array.isArray(list) ? list.filter(e => e?.result?.info && e.time <= now && now - e.time < CACHE_FOR) : [];
+  } catch { return []; }
+}
+
+const cached = target => cacheRead().find(e => e.name === cacheName(target));
+
+function cacheSave(target, result, time) {
+  // A result cut short by a network problem should be tried again, not kept.
+  if (result.dependencies.status === "failed" || result.notes.some(n => n.includes("could not be read"))) return;
+  const name = cacheName(target);
+  let list = [{ name, time, result }, ...cacheRead().filter(e => e.name !== name)].slice(0, CACHE_MOST);
+  // Storage is limited, so drop the oldest results until the rest fit.
+  while (list.length) try { localStorage.setItem(CACHE_KEY, JSON.stringify(list)); return; } catch { list = list.slice(0, -1); }
+}
+
 // web/reveal.js
 // The animation played once when a scan finishes. To remove it, delete this file and
 // web/reveal.css, their names in scripts/build.js, and the reveal() call in web/app.js.
 const SHIELD = "M256 36 C316 78 376 96 444 100 V256 C444 368 370 438 256 484 C142 438 68 368 68 256 V100 C136 96 196 78 256 36 Z";
-const REVEAL_AT = 1650; // When the cover starts to lift and the report moves in.
+const LIFT_AT = 950, LIFT = 350; // When the blur starts to clear, and for how long.
 
 function countUp(node, delay) {
   const total = Number(node.textContent.replace(/\D/g, ""));
@@ -1261,7 +1286,7 @@ function countUp(node, delay) {
   const step = now => {
     if (node.textContent !== shown) return; // Something else, such as hovering, took over.
     began ??= now;
-    const part = Math.min(1, (now - began) / 900);
+    const part = Math.min(1, (now - began) / 600);
     shown = node.textContent = Math.round(total * (1 - (1 - part) ** 3)).toLocaleString("en-US");
     if (part < 1) requestAnimationFrame(step);
   };
@@ -1286,19 +1311,21 @@ function reveal(tone, title) {
       { transform: `rotate(${angle}deg) translateX(40px) scaleX(.4)`, opacity: 1 },
       { transform: `rotate(${angle}deg) translateX(${far}px) scaleX(1)`, opacity: 1, offset: .6 },
       { transform: `rotate(${angle}deg) translateX(${far + 40}px) scaleX(0)`, opacity: 0 }
-    ], { duration: 850, delay: 800, easing: "cubic-bezier(.1,.8,.3,1)", fill: "forwards" });
+    ], { duration: 600, delay: 380, easing: "cubic-bezier(.1,.8,.3,1)", fill: "forwards" });
   });
   cover.addEventListener("click", () => cover.remove());
-  cover.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, delay: REVEAL_AT, fill: "forwards" }).finished.then(() => cover.remove(), () => {});
+  // The report stays in view behind the blur, so the screen never goes blank.
+  const clear = { opacity: 0, backdropFilter: "blur(0px)" }, blurred = { opacity: 1, backdropFilter: "blur(12px)" };
+  cover.animate([clear, blurred], { duration: 200, easing: "ease-out" });
+  cover.animate([blurred, clear], { duration: LIFT, delay: LIFT_AT, easing: "ease-in-out", fill: "forwards" }).finished.then(() => cover.remove(), () => {});
+  $("report").animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
 
-  // The report arrives piece by piece underneath.
-  const enter = (node, frames, delay, duration = 600) => node.animate(frames, { duration, delay: REVEAL_AT + delay, easing: "cubic-bezier(.2,.9,.25,1)", fill: "backwards" });
-  document.querySelectorAll("#report .repo, #report .answer, #report .chart, #report .checks > details, #issues").forEach((node, i) =>
-    enter(node, [{ opacity: 0, transform: "translateY(28px) scale(.97)" }, { opacity: 1, transform: "none" }], i * 55));
+  // The charts fill as the blur clears.
+  const fill = (node, frames, delay) => node.animate(frames, { duration: 600, delay: LIFT_AT + delay, easing: "cubic-bezier(.2,.9,.25,1)", fill: "backwards" });
   document.querySelectorAll("#report .slice").forEach((slice, i) =>
-    enter(slice, [{ strokeDasharray: "0 403" }, { strokeDasharray: slice.getAttribute("stroke-dasharray") }], 200 + i * 130, 800));
-  document.querySelectorAll("#report .bar i").forEach(part => enter(part, [{ width: "0" }, { width: part.style.width }], 350, 900));
-  document.querySelectorAll("#report .middle strong, #report .legend b").forEach(node => countUp(node, REVEAL_AT + 200));
+    fill(slice, [{ strokeDasharray: "0 403" }, { strokeDasharray: slice.getAttribute("stroke-dasharray") }], i * 60));
+  document.querySelectorAll("#report .bar i").forEach(part => fill(part, [{ width: "0" }, { width: part.style.width }], 60));
+  document.querySelectorAll("#report .middle strong, #report .legend b").forEach(node => countUp(node, LIFT_AT));
 }
 
 // web/app.js
@@ -1378,7 +1405,8 @@ function header({ info, name }) {
         h("h2", { id: "report-title", tabindex: "-1" }, link(info.url, name)),
         h("p", { class: "facts" },
           h("span", null, info.stars.toLocaleString("en-US"), " stars"),
-          h("span", null, "Commit ", link(`${info.url}/tree/${info.commit}`, info.commit.slice(0, 7)))),
+          h("span", null, "Commit ", link(`${info.url}/tree/${info.commit}`, info.commit.slice(0, 7))),
+          current.saved && h("span", null, `Saved ${Math.max(1, Math.round((Date.now() - current.time) / 60000))} min ago `, h("button", { type: "button", class: "again", onclick: () => start(current.target, true) }, "Scan again"))),
         info.movedFrom && h("p", { class: "about" }, `This project moved here from ${info.movedFrom}.`)),
       h("div", { class: "tools" },
         button("Copy link", e => copy(e.currentTarget, shareUrl())),
@@ -1601,9 +1629,21 @@ function fail(text) {
   $("error").hidden = !text;
 }
 
-async function start(target) {
+function present() {
+  showReport();
+  const { verdict, title } = assess(current.result, $("use").value);
+  reveal(verdict === "clear" ? "pass" : verdict, title);
+  history.replaceState(null, "", shareUrl());
+}
+
+async function start(target, fresh = false) {
   if ($("go").disabled) return;
   fail("");
+  const saved = !fresh && cached(target);
+  if (saved) {
+    current = { result: saved.result, target, time: saved.time, saved: true };
+    return present();
+  }
   current = null;
   $("report").hidden = true;
   $("go").disabled = true;
@@ -1615,10 +1655,8 @@ async function start(target) {
       if (part !== undefined) $("bar").value = part * 0.9;
     } });
     current = { result, target, time: Date.now() };
-    showReport();
-    const { verdict, title } = assess(result, $("use").value);
-    reveal(verdict === "clear" ? "pass" : verdict, title);
-    history.replaceState(null, "", shareUrl());
+    cacheSave(target, result, current.time);
+    present();
   } catch (err) {
     fail(err instanceof TypeError ? "Could not reach GitHub. Check your connection, ad blocker, VPN or firewall, then try again." : err.message);
   } finally {

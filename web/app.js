@@ -79,7 +79,8 @@ function header({ info, name }) {
         h("h2", { id: "report-title", tabindex: "-1" }, link(info.url, name)),
         h("p", { class: "facts" },
           h("span", null, info.stars.toLocaleString("en-US"), " stars"),
-          h("span", null, "Commit ", link(`${info.url}/tree/${info.commit}`, info.commit.slice(0, 7)))),
+          h("span", null, "Commit ", link(`${info.url}/tree/${info.commit}`, info.commit.slice(0, 7))),
+          current.saved && h("span", null, `Saved ${Math.max(1, Math.round((Date.now() - current.time) / 60000))} min ago `, h("button", { type: "button", class: "again", onclick: () => start(current.target, true) }, "Scan again"))),
         info.movedFrom && h("p", { class: "about" }, `This project moved here from ${info.movedFrom}.`)),
       h("div", { class: "tools" },
         button("Copy link", e => copy(e.currentTarget, shareUrl())),
@@ -302,9 +303,21 @@ function fail(text) {
   $("error").hidden = !text;
 }
 
-async function start(target) {
+function present() {
+  showReport();
+  const { verdict, title } = assess(current.result, $("use").value);
+  reveal(verdict === "clear" ? "pass" : verdict, title);
+  history.replaceState(null, "", shareUrl());
+}
+
+async function start(target, fresh = false) {
   if ($("go").disabled) return;
   fail("");
+  const saved = !fresh && cached(target);
+  if (saved) {
+    current = { result: saved.result, target, time: saved.time, saved: true };
+    return present();
+  }
   current = null;
   $("report").hidden = true;
   $("go").disabled = true;
@@ -316,10 +329,8 @@ async function start(target) {
       if (part !== undefined) $("bar").value = part * 0.9;
     } });
     current = { result, target, time: Date.now() };
-    showReport();
-    const { verdict, title } = assess(result, $("use").value);
-    reveal(verdict === "clear" ? "pass" : verdict, title);
-    history.replaceState(null, "", shareUrl());
+    cacheSave(target, result, current.time);
+    present();
   } catch (err) {
     fail(err instanceof TypeError ? "Could not reach GitHub. Check your connection, ad blocker, VPN or firewall, then try again." : err.message);
   } finally {

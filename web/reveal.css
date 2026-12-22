@@ -1,23 +1,23 @@
 
 /* The animation played once when a scan finishes. See web/reveal.js. */
-.reveal { position: fixed; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; gap: 28px; overflow: hidden; background: var(--bg); }
+.reveal { position: fixed; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; gap: 28px; overflow: hidden; background: color-mix(in srgb, var(--bg) 60%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
 .stage { position: relative; width: 220px; height: 224px; display: grid; place-items: center; }
 .stage > * { position: absolute; }
 .outline { inset: 0; fill: none; stroke: var(--tone); stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
-.outline path { stroke-dasharray: 1; animation: draw .65s cubic-bezier(.6,0,.2,1) both; }
+.outline path { stroke-dasharray: 1; animation: draw .4s cubic-bezier(.6,0,.2,1) both; }
 .outer { stroke-width: 14; }
-.inner { stroke-width: 6; animation-delay: .12s !important; }
-.beam { left: -20px; right: -20px; top: 0; height: 3px; border-radius: 2px; background: var(--tone); animation: beam .6s .25s ease-in-out both; }
-.stamp { color: var(--tone); animation: stamp .45s .78s cubic-bezier(.2,1.6,.4,1) both; }
+.inner { stroke-width: 6; animation-delay: .06s !important; }
+.beam { left: -20px; right: -20px; top: 0; height: 3px; border-radius: 2px; background: var(--tone); animation: beam .36s .08s ease-in-out both; }
+.stamp { color: var(--tone); animation: stamp .3s .36s cubic-bezier(.2,1.6,.4,1) both; }
 .stamp svg { display: block; width: 104px; height: 104px; }
 .flash, .ring, .spark { opacity: 0; } /* Unseen until their moment. */
 .flash, .ring { width: 200px; height: 200px; border-radius: 50%; }
-.flash { background: var(--tone); animation: flash .7s .8s ease-out forwards; }
-.ring { border: 3px solid var(--tone); animation: ring .9s .8s ease-out forwards; }
-.ring.late { animation-delay: .95s; }
+.flash { background: var(--tone); animation: flash .55s .38s ease-out forwards; }
+.ring { border: 3px solid var(--tone); animation: ring .65s .38s ease-out forwards; }
+.ring.late { animation-delay: .47s; }
 .spark { width: 10px; height: 4px; border-radius: 2px; background: var(--high); }
 .spark.long { width: 26px; background: var(--tone); }
-.reveal p { font-size: clamp(22px, 5vw, 36px); font-weight: 600; letter-spacing: -.02em; text-align: center; color: var(--tone); animation: rise .5s .88s cubic-bezier(.2,.9,.25,1) both; }
+.reveal p { font-size: clamp(22px, 5vw, 36px); font-weight: 600; letter-spacing: -.02em; text-align: center; color: var(--tone); animation: rise .3s .4s cubic-bezier(.2,.9,.25,1) both; }
 @keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes beam { 0% { transform: translateY(0); opacity: 0; } 15%, 85% { opacity: 1; } 100% { transform: translateY(221px); opacity: 0; } }
 @keyframes stamp { from { transform: scale(3); opacity: 0; } to { transform: none; opacity: 1; } }
