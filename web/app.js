@@ -70,14 +70,15 @@ function summaryText() {
 }
 
 function header({ info, name }) {
-  const fact = (term, ...value) => h("div", null, h("dt", null, term), h("dd", null, ...value));
   const button = (label, onclick) => h("button", { type: "button", onclick }, label);
   const file = name.replace("/", "-");
   return [
     h("div", { class: "repo" },
       h("div", null,
         h("h2", { id: "report-title", tabindex: "-1" }, link(info.url, name)),
-        info.description && h("p", { class: "about" }, info.description),
+        h("p", { class: "facts" },
+          h("span", null, info.stars.toLocaleString("en-US"), " stars"),
+          h("span", null, "Commit ", link(`${info.url}/tree/${info.commit}`, info.commit.slice(0, 7)))),
         info.movedFrom && h("p", { class: "about" }, `This project moved here from ${info.movedFrom}.`)),
       h("div", { class: "tools" },
         button("Copy link", e => copy(e.currentTarget, shareUrl())),
@@ -85,20 +86,47 @@ function header({ info, name }) {
           button("Copy summary", e => copy(e.currentTarget, summaryText())),
           button("Print or save PDF", () => print()),
           button("JSON", () => download(`${file}.json`, { ...current.result, assessment: assess(current.result, $("use").value) })),
-          button("SARIF", () => download(`${file}.sarif`, toSarif(current.result))))))),
-    h("dl", { class: "facts" },
-      fact("License", !info.license ? "None detected" : info.license === "NOASSERTION" ? "Not recognized" : info.license),
-      fact("Last commit", info.commitDate ? day(info.commitDate) : "Unknown"),
-      fact("Stars", info.stars.toLocaleString("en-US")),
-      fact("Commit checked", link(`${info.url}/tree/${info.commit}`, info.commit.slice(0, 7))))
+          button("SARIF", () => download(`${file}.sarif`, toSarif(current.result)))))))
   ];
 }
 
-function filterBy(severity) {
+function filterBy(severity, word = "") {
   document.querySelector('input[name="scope"][value="project"]').click();
   $("severity").value = severity;
+  $("search").value = word;
   $("severity").dispatchEvent(new Event("change"));
   $("issues").scrollIntoView();
+}
+
+// A bar split by severity. Its length is relative to the largest bar in the chart.
+function bar(findings, most) {
+  const box = h("span", { class: "bar", "aria-hidden": "true" });
+  for (const name of SEVERITIES) {
+    const n = findings.filter(f => f.severity === name).length;
+    if (!n) continue;
+    const part = h("i", { class: name.toLowerCase(), title: `${name}: ${n}` });
+    part.style.width = `${n / most * 100}%`;
+    box.append(part);
+  }
+  return box;
+}
+
+const chart = (title, ...body) => h("section", { class: "chart" }, h("h3", null, title), ...body);
+
+function typeChart(groups) {
+  const most = Math.max(1, ...groups.map(g => g.items.length));
+  return chart("By type", h("ul", { class: "bars" }, groups.map(({ label, items, unknown }) => h("li", null,
+    h("span", { class: "name" }, label), h("b", null, unknown && !items.length ? "Not checked" : items.length.toLocaleString("en-US")), bar(items, most)))));
+}
+
+function fileChart(own) {
+  const byFile = new Map();
+  for (const f of own) byFile.set(f.path, [...(byFile.get(f.path) || []), f]);
+  const top = [...byFile].sort((a, b) => b[1].length - a[1].length).slice(0, 4);
+  return chart("Top files", top.length ? h("ul", { class: "bars" }, top.map(([path, items]) => h("li", null,
+    h("button", { type: "button", title: path, onclick: () => filterBy("", path) },
+      h("span", { class: "name path" }, path.split("/").slice(-2).join("/")), h("b", null, items.length.toLocaleString("en-US")), bar(items, top[0][1].length)))))
+    : h("p", { class: "muted" }, "None"));
 }
 
 // Issues in the project's own code and dependencies, split by severity.
@@ -121,7 +149,7 @@ function donut(findings) {
     at += length;
     return slice;
   });
-  return h("div", { class: "risk" },
+  return chart("By severity", h("div", { class: "risk" },
     h("div", { class: "donut" },
       shape("svg", { viewBox: "0 0 160 160", "aria-hidden": "true" },
         shape("circle", { ...ring, class: "track" }), shape("g", { transform: "rotate(-90 80 80)" }, ...slices)),
@@ -130,7 +158,7 @@ function donut(findings) {
       h("ul", { class: "legend", "aria-label": "Issues by severity" }, parts.map(({ name, n }) => h("li", null,
         h("button", { type: "button", disabled: !n, onclick: () => filterBy(name) },
           h("i", { class: name.toLowerCase() }), name, h("b", null, n.toLocaleString("en-US")))))),
-      elsewhere > 0 && h("p", { class: "muted" }, `+${elsewhere.toLocaleString("en-US")} in tests and tooling`)));
+      elsewhere > 0 && h("p", { class: "muted" }, `+${elsewhere.toLocaleString("en-US")} in tests and tooling`))));
 }
 
 function decision() {
@@ -139,17 +167,23 @@ function decision() {
   const own = result.findings.filter(f => f.context === "project");
   const isDependency = f => f.rule === "vulnerable-dependency", isSecret = f => f.rule.startsWith("secret-");
   const found = {
-    dependencies: own.filter(isDependency).length,
-    secrets: own.filter(isSecret).length,
-    code: own.filter(f => !isDependency(f) && !isSecret(f)).length
+    dependencies: own.filter(isDependency),
+    code: own.filter(f => !isDependency(f) && !isSecret(f)),
+    secrets: own.filter(isSecret)
   };
+  const unknown = id => a.checks.some(c => c.id === id && c.status === "unknown");
   return [
-    h("div", { class: "verdict" },
-      h("div", { class: `answer ${tone}` }, h("h3", null, icon(tone), a.title), h("p", null, a.reason)),
-      donut(result.findings)),
+    h("div", { class: `answer ${tone}` }, h("h3", null, icon(tone), a.title), h("p", null, a.reason)),
+    h("div", { class: "charts" },
+      donut(result.findings),
+      typeChart([
+        { label: "Dependencies", items: found.dependencies, unknown: unknown("dependencies") },
+        { label: "Risky code", items: found.code, unknown: unknown("coverage") },
+        { label: "Secrets", items: found.secrets, unknown: unknown("coverage") }]),
+      fileChart(own)),
     h("div", { class: "checks" }, a.checks.map(c => h("details", { class: c.status },
       h("summary", null, icon(c.status), h("strong", null, c.label),
-        h("span", { class: "state" }, STATES[c.status] + (found[c.id] ? ` · ${found[c.id].toLocaleString("en-US")}` : ""))),
+        h("span", { class: "state" }, STATES[c.status] + (found[c.id]?.length ? ` · ${found[c.id].length.toLocaleString("en-US")}` : ""))),
       h("div", { class: "inside" }, h("p", null, c.summary), c.action && h("p", { class: "next" }, c.action)))))
   ];
 }
