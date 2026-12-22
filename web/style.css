@@ -80,6 +80,8 @@ progress { width: 100%; height: 8px; accent-color: var(--accent-strong); }
 .tools button:hover, .more:hover { border-color: var(--accent-strong); color: var(--accent-strong); }
 .export { position: relative; border: 0; background: none; }
 .export summary { height: 30px; padding: 0 10px; gap: 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; font-size: 12px; font-weight: 400; }
+.static { padding-block: 24px; }
+.static .slice { pointer-events: none; }
 .export > div { position: absolute; right: 0; z-index: 1; display: grid; gap: 6px; margin-top: 6px; padding: 8px; width: 150px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
 .facts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 4px; font-size: 14px; color: var(--text-muted); }
 
@@ -92,8 +94,8 @@ progress { width: 100%; height: 8px; accent-color: var(--accent-strong); }
 .chart { padding: 20px; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
 .chart h3 { margin-bottom: 14px; font-size: 14px; color: var(--text-muted); }
 .bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.bars li, .bars button { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: baseline; min-width: 0; }
-.bars li:has(button) { display: block; }
+.bars li, .bars :is(button, .button) { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: baseline; min-width: 0; }
+.bars li:has(button, .button) { display: block; }
 .bars button { width: 100%; padding: 0; border: 0; background: none; text-align: left; }
 .bars button:hover .name { color: var(--accent-strong); }
 .bars .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
@@ -120,7 +122,7 @@ progress { width: 100%; height: 8px; accent-color: var(--accent-strong); }
 .middle strong { font-size: 34px; line-height: 1.1; }
 .middle span { font-size: 14px; color: var(--text-muted); }
 .legend { list-style: none; margin: 0; padding: 0; }
-.legend button { display: flex; align-items: center; gap: 10px; width: 140px; padding: 4px 8px; font-size: 14px; border: 0; border-radius: 6px; background: none; text-align: left; }
+.legend :is(button, .button) { display: flex; align-items: center; gap: 10px; width: 140px; padding: 4px 8px; font-size: 14px; border: 0; border-radius: 6px; background: none; text-align: left; }
 .legend button:hover:enabled { background: var(--bg); }
 .legend button:disabled { color: var(--text-muted); cursor: default; }
 .legend i { width: 12px; height: 12px; border-radius: 3px; }

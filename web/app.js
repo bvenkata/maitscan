@@ -2,6 +2,7 @@ import { SEVERITIES, scan } from "../src/scan.js";
 import { USES, assess } from "../src/assess.js";
 import { githubSource, parseGitHubUrl } from "../src/github.js";
 import { toSarif } from "../src/sarif.js";
+import { fixPrompt } from "../src/prompt.js";
 
 const MAX_FILES = 600, MAX_PLACES = 25;
 const STATES = { pass: "OK", review: "Review", block: "Blocker", unknown: "Not checked" };
@@ -43,8 +44,8 @@ const count = (n, one, many = one + "s") => `${n.toLocaleString("en-US")} ${n ==
 const day = iso => new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
 const fileUrl = (info, path, line) => `${info.url}/blob/${info.commit}/${path.split("/").map(encodeURIComponent).join("/")}${line ? `#L${line}` : ""}`;
 
-function download(name, data) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+function download(name, text, type = "application/json") {
+  const url = URL.createObjectURL(new Blob([text], { type }));
   h("a", { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -83,10 +84,12 @@ function header({ info, name }) {
       h("div", { class: "tools" },
         button("Copy link", e => copy(e.currentTarget, shareUrl())),
         h("details", { class: "export" }, h("summary", null, "Export"), h("div", null,
+          button("HTML report", () => download(`${file}-report.html`, reportHtml(), "text/html")),
+          button("Fix prompt (.md)", () => download(`${file}-fix.md`, fixPrompt(current.result, assess(current.result, $("use").value)), "text/markdown")),
           button("Copy summary", e => copy(e.currentTarget, summaryText())),
           button("Print or save PDF", () => print()),
-          button("JSON", () => download(`${file}.json`, { ...current.result, assessment: assess(current.result, $("use").value) })),
-          button("SARIF", () => download(`${file}.sarif`, toSarif(current.result)))))))
+          button("JSON", () => download(`${file}.json`, JSON.stringify({ ...current.result, assessment: assess(current.result, $("use").value) }, null, 2))),
+          button("SARIF", () => download(`${file}.sarif`, JSON.stringify(toSarif(current.result), null, 2)))))))
   ];
 }
 
@@ -190,26 +193,70 @@ function decision() {
 
 const severityTag = s => h("span", { class: `sev ${TONES[s]}` }, s);
 
-function dependencyTable(findings) {
+function dependencyTable(findings, most = 4) {
   return h("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": "Vulnerable dependencies" }, h("table", { class: "deps" },
     h("thead", null, h("tr", null, ["Severity", "Package", "Version", "Fixed in", "Advisories"].map(t => h("th", { scope: "col" }, t)))),
     h("tbody", null, findings.map(f => h("tr", null,
       h("td", null, severityTag(f.severity)),
       h("td", null, f.package, h("div", { class: "path" }, link(fileUrl(current.result.info, f.path), f.path))),
       h("td", null, f.version),
-      h("td", null, f.fixed.length ? f.fixed.slice(0, 4).join(", ") + (f.fixed.length > 4 ? ", …" : "") : "None listed"),
-      h("td", null, f.advisories.slice(0, 4).map(v => h("div", { class: "advisory" },
+      h("td", null, f.fixed.length ? f.fixed.slice(0, most).join(", ") + (f.fixed.length > most ? ", …" : "") : "None listed"),
+      h("td", null, f.advisories.slice(0, most).map(v => h("div", { class: "advisory" },
         link(`https://osv.dev/vulnerability/${encodeURIComponent(v.id)}`, v.id), v.summary && h("div", { class: "muted" }, v.summary))),
-        f.advisories.length > 4 && h("div", { class: "muted" }, `and ${f.advisories.length - 4} more`)))))));
+        f.advisories.length > most && h("div", { class: "muted" }, `and ${f.advisories.length - most} more`)))))));
 }
 
-function placeList(findings) {
+function placeList(findings, most = MAX_PLACES) {
   const list = h("ul", { class: "places" });
   const add = items => list.append(...items.map(f => h("li", null,
     h("span", { class: "path" }, link(fileUrl(current.result.info, f.path, f.line), `${f.path}:${f.line}`)), h("code", null, f.code))));
-  add(findings.slice(0, MAX_PLACES));
-  const rest = findings.slice(MAX_PLACES);
+  add(findings.slice(0, most));
+  const rest = findings.slice(most);
   return [list, rest.length > 0 && h("button", { type: "button", class: "more", onclick: e => { e.currentTarget.remove(); add(rest); } }, `Show ${count(rest.length, "more match", "more matches")}`)];
+}
+
+// One row per kind of issue. In full, everything is open and nothing is shortened.
+function issueRows(findings, full = false) {
+  const byRule = new Map(), most = full ? Infinity : undefined;
+  for (const f of findings) byRule.set(f.rule, [...(byRule.get(f.rule) || []), f]);
+  return [...byRule].map(([rule, items]) => h("details", { open: full },
+    h("summary", null, severityTag(items[0].severity), rule === "vulnerable-dependency" ? "Dependencies with known vulnerabilities" : items[0].title,
+      h("span", { class: "count" }, count(items.length, rule === "vulnerable-dependency" ? "package" : "place"))),
+    h("div", { class: "inside" }, rule === "vulnerable-dependency" ? dependencyTable(items, most)
+      : [h("p", { class: "fix" }, "For the maintainers: " + items[0].fix), placeList(items, most)])));
+}
+
+// A copy of the results that opens anywhere, runs no scripts and loads nothing.
+function reportHtml() {
+  const { result, time } = current, { info, name, notes } = result, use = $("use").value;
+  const again = `https://bvenkata.github.io/maitscan/#${new URLSearchParams({ repo: name, use, ref: info.commit })}`;
+  const issues = (title, scope) => {
+    const items = result.findings.filter(f => f.context === scope);
+    return h("section", { class: "section" }, h("h2", null, `${title} (${items.length})`),
+      h("div", { class: "groups" }, items.length ? issueRows(items, true) : h("p", { class: "empty" }, "Nothing was found here.")));
+  };
+  const body = h("main", { class: "wrap static" },
+    h("div", { class: "brand" }, [...document.querySelectorAll(".brand svg")].map(svg => svg.cloneNode(true))),
+    h("h1", null, link(info.url, name)),
+    h("p", { class: "facts" },
+      h("span", null, "Commit ", link(`${info.url}/tree/${info.commit}`, info.commit)),
+      h("span", null, `Checked ${new Date(time).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" })} UTC`),
+      h("span", null, `Use: ${USES[use]}`),
+      h("span", null, link(again, "Scan this commit again"))),
+    decision(), issues("Project issues", "project"), issues("Tests and tooling", "other"),
+    notes.length > 0 && h("section", { class: "section" }, h("h2", null, "Scan notes"), h("ul", null, notes.map(n => h("li", null, n)))),
+    h("p", { class: "section muted" }, "An automated check is not proof that a project is safe."));
+  body.querySelectorAll("details").forEach(d => d.setAttribute("open", ""));
+  body.querySelectorAll("button").forEach(b => b.replaceWith(h("div", { class: "button" }, ...b.childNodes)));
+  const page = document.implementation.createHTMLDocument(`${name}: MaitScan report`);
+  page.documentElement.lang = "en";
+  page.head.prepend(h("meta", { charset: "utf-8" }),
+    h("meta", { "http-equiv": "Content-Security-Policy", content: "default-src 'none'; style-src 'unsafe-inline'" }),
+    h("meta", { name: "viewport", content: "width=device-width, initial-scale=1" }),
+    h("meta", { name: "referrer", content: "no-referrer" }));
+  page.head.append(h("style", null, document.querySelector("style").textContent));
+  page.body.append(body);
+  return "<!DOCTYPE html>\n" + page.documentElement.outerHTML;
 }
 
 function evidence() {
@@ -226,13 +273,7 @@ function evidence() {
     const word = search.value.trim().toLowerCase();
     const visible = inScope(scope).filter(f => (!severity.value || f.severity === severity.value) && `${f.path} ${f.title} ${f.rule} ${f.code}`.toLowerCase().includes(word));
     said.textContent = word || severity.value ? `${count(visible.length, "finding")} shown` : "";
-    const byRule = new Map();
-    for (const f of visible) byRule.set(f.rule, [...(byRule.get(f.rule) || []), f]);
-    groups.replaceChildren(...[...byRule].map(([rule, items]) => h("details", null,
-      h("summary", null, severityTag(items[0].severity), rule === "vulnerable-dependency" ? "Dependencies with known vulnerabilities" : items[0].title,
-        h("span", { class: "count" }, count(items.length, rule === "vulnerable-dependency" ? "package" : "place"))),
-      h("div", { class: "inside" }, rule === "vulnerable-dependency" ? dependencyTable(items)
-        : [h("p", { class: "fix" }, "For the maintainers: " + items[0].fix), placeList(items)]))));
+    groups.replaceChildren(...issueRows(visible));
     if (!visible.length) groups.append(h("p", { class: "empty" }, inScope(scope).length ? "Nothing matches these filters." : "Nothing was found here."));
   }
   draw();
@@ -276,6 +317,8 @@ async function start(target) {
     } });
     current = { result, target, time: Date.now() };
     showReport();
+    const { verdict, title } = assess(result, $("use").value);
+    reveal(verdict === "clear" ? "pass" : verdict, title);
     history.replaceState(null, "", shareUrl());
   } catch (err) {
     fail(err instanceof TypeError ? "Could not reach GitHub. Check your connection, ad blocker, VPN or firewall, then try again." : err.message);

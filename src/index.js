@@ -6,3 +6,4 @@ export { githubSource, parseGitHubUrl } from "./github.js";
 export { localSource } from "./local.js";
 export { USES, assess } from "./assess.js";
 export { toSarif } from "./sarif.js";
+export { fixPrompt } from "./prompt.js";

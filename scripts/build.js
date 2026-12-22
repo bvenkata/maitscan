@@ -6,12 +6,12 @@ import { readFileSync, writeFileSync } from "node:fs";
 
 const root = new URL("../", import.meta.url);
 const read = path => readFileSync(new URL(path, root), "utf8");
-const FILES = ["src/languages.js", "src/rules.js", "src/dependencies.js", "src/http.js", "src/osv.js", "src/scan.js", "src/assess.js", "src/github.js", "src/sarif.js", "web/app.js"];
+const FILES = ["src/languages.js", "src/rules.js", "src/dependencies.js", "src/http.js", "src/osv.js", "src/scan.js", "src/assess.js", "src/github.js", "src/sarif.js", "src/prompt.js", "web/reveal.js", "web/app.js"];
 
 const script = "\n" + FILES.map(path => `// ${path}\n` + read(path)
   .replace(/^import [^;]*;\n/gm, "")
   .replace(/^export (?=(async )?function|const)/gm, "")).join("\n");
-const style = "\n" + read("web/style.css");
+const style = "\n" + read("web/style.css") + read("web/reveal.css");
 if (/<\/(script|style)|<!--/i.test(script + style)) throw new Error("Text would break out of its element.");
 new Function(script); // Syntax check only; also catches duplicate names.
 
