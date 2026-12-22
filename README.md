@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="web/logo/maitscan-behind-logo-dark.svg">
+  <img src="web/logo/maitscan-behind-logo-light.svg" alt="MaitScan logo" width="360">
+</picture>
+
 # MaitScan
 
 MaitScan helps you decide whether to use an open-source project. It checks the license against your planned use, dependencies with known vulnerabilities, risky code, leaked secrets and maintenance, then gives a plain answer with the evidence behind it.
