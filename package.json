@@ -1,0 +1,17 @@
+{
+  "name": "maitscan",
+  "version": "0.1.0",
+  "description": "Multi-language security check for source repos: risky code patterns, leaked secrets and vulnerable dependencies. No AI, and scanned code is never run.",
+  "type": "module",
+  "license": "MIT",
+  "bin": { "maitscan": "bin/maitscan.js" },
+  "exports": "./src/index.js",
+  "files": ["bin", "src", "docs/index.html"],
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "node scripts/build.js",
+    "test": "node --test",
+    "check": "node scripts/build.js --check && node --test"
+  },
+  "keywords": ["security", "scanner", "sast", "secrets", "dependencies", "osv", "sarif"]
+}

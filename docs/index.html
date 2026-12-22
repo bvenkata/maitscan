@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MaitScan: GitHub repo security check</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 900px; margin: 0 auto; padding: 24px; }
+  form, .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
+  input[type=text] { flex: 1; min-width: 200px; padding: 10px; font: inherit; }
+  button { padding: 10px 16px; font: inherit; cursor: pointer; }
+  .card { border: 1px solid #8886; border-left-width: 5px; border-radius: 8px; padding: 10px 14px; margin: 8px 0; overflow-wrap: anywhere; }
+  .Critical { border-left-color: #a0c; }
+  .High { border-left-color: #d33; }
+  .Medium { border-left-color: #e90; }
+  .Low { border-left-color: #47c; }
+  code { display: block; font-size: 13px; opacity: .8; white-space: pre-wrap; }
+  small { opacity: .75; }
+</style>
+</head>
+<body>
+<h1>MaitScan</h1>
+<p>Checks a public GitHub repo for risky code, leaked secrets and vulnerable dependencies. No AI. The code is never run.</p>
+<form id="form">
+  <input type="text" id="url" aria-label="GitHub repo URL" placeholder="https://github.com/owner/repo" required>
+  <button id="go">Scan</button>
+</form>
+<p id="status" role="status"></p>
+<div id="out"></div>
+<script>
+// src/languages.js
+// Which language a file is written in, decided by its path alone.
+// To add a language: add a line here, then rules for it in rules.js.
+const LANGUAGES = {
+  python: /\.pyw?$/i,
+  javascript: /\.(js|jsx|ts|tsx|mjs|cjs|mts|cts|vue|svelte)$/i,
+  java: /\.java$/i,
+  kotlin: /\.kts?$/i,
+  scala: /\.(scala|sc)$/i,
+  go: /\.go$/i,
+  ruby: /\.(rb|rake|gemspec)$|(^|\/)(Gemfile|Rakefile)$/i,
+  php: /\.(php|phtml)$/i,
+  csharp: /\.(cs|cshtml|razor)$/i,
+  c: /\.(c|h|cc|cpp|cxx|hh|hpp|hxx)$/i,
+  rust: /\.rs$/i,
+  swift: /\.swift$/i,
+  dart: /\.dart$/i,
+  elixir: /\.exs?$/i,
+  perl: /\.(pl|pm)$/i,
+  r: /\.r$/i,
+  lua: /\.lua$/i,
+  solidity: /\.sol$/i,
+  shell: /\.(sh|bash|zsh|ksh)$/i,
+  powershell: /\.(ps1|psm1)$/i,
+  html: /\.html?$/i,
+  docker: /(^|\/)(Dockerfile|Containerfile)[^/]*$|\.dockerfile$/i,
+  terraform: /\.(tf|tfvars)$/i,
+  workflow: /(^|\/)\.github\/workflows\/[^/]+\.ya?ml$|(^|\/)action\.ya?ml$/i,
+  yaml: /\.ya?ml$/i,
+  dotenv: /(^|\/)\.env[^/]*$/i,
+  config: /\.(json|toml|ini|cfg|conf|properties|xml|gradle|txt|pem|key|sql|ipynb)$/i
+};
+
+const HASH = new Set(["python", "ruby", "elixir", "perl", "r", "shell", "powershell", "docker", "terraform", "workflow", "yaml", "dotenv"]);
+const SLASH = new Set(["javascript", "java", "kotlin", "scala", "go", "php", "csharp", "c", "rust", "swift", "dart", "solidity"]);
+const NOT_SOURCE = new Set(["config", "yaml", "dotenv", "html"]);
+
+const SKIP_PATH = /(^|\/)(node_modules|bower_components|vendor|third_party|dist|build|target|\.git|\.venv|venv|__pycache__|\.tox|Pods|\.gradle|\.terraform)\/|\.min\.js$/;
+
+function languagesOf(path) {
+  return Object.keys(LANGUAGES).filter(name => LANGUAGES[name].test(path));
+}
+
+function isSource(path) {
+  return languagesOf(path).some(l => !NOT_SOURCE.has(l));
+}
+
+// True when the whole line is a comment. Block comments that do not start each
+// line with "*" are not recognised, so those can still cause false alarms.
+function isComment(line, languages) {
+  const text = line.trim();
+  if (languages.some(l => HASH.has(l)) && text.startsWith("#")) return true;
+  if (languages.some(l => SLASH.has(l)) && /^(\/\/|\/\*(?!.*\*\/.)|\*\s)/.test(text)) return true;
+  return languages.includes("lua") && text.startsWith("--");
+}
+
+// src/rules.js
+// Every rule: id, severity (Critical | High | Medium | Low), title, pattern,
+// languages (from languages.js, or "*" for every file) and a fix.
+// secret: true means matched lines are never shown in a report.
+// Each rule needs a matching and a non-matching example in test/examples.js.
+const JVM = ["java", "kotlin", "scala"];
+
+const RULES = [
+  // Secrets, in any file
+  { id: "secret-aws-key", severity: "Critical", secret: true, languages: "*", title: "Possible AWS access key",
+    pattern: /\b(AKIA|ASIA)[0-9A-Z]{16}\b/, fix: "Revoke the key and load it from a secret store." },
+  { id: "secret-github-token", severity: "Critical", secret: true, languages: "*", title: "Possible GitHub token",
+    pattern: /\bgh[pousr]_[A-Za-z0-9]{36,}\b|\bgithub_pat_[A-Za-z0-9_]{60,}/, fix: "Revoke the token." },
+  { id: "secret-gitlab-token", severity: "Critical", secret: true, languages: "*", title: "Possible GitLab token",
+    pattern: /\bglpat-[A-Za-z0-9_-]{20,}/, fix: "Revoke the token." },
+  { id: "secret-slack-token", severity: "Critical", secret: true, languages: "*", title: "Possible Slack token or webhook",
+    pattern: /\bxox[abeoprs]-[A-Za-z0-9-]{10,}|hooks\.slack\.com\/services\/T\w+\/B\w+\/\w+/, fix: "Revoke it in Slack." },
+  { id: "secret-stripe-key", severity: "Critical", secret: true, languages: "*", title: "Possible live Stripe key",
+    pattern: /\b[sr]k_live_[A-Za-z0-9]{16,}/, fix: "Roll the key in the Stripe dashboard." },
+  { id: "secret-google-key", severity: "High", secret: true, languages: "*", title: "Possible Google API key",
+    pattern: /\bAIza[0-9A-Za-z_-]{35}/, fix: "Restrict or replace the key." },
+  { id: "secret-ai-key", severity: "Critical", secret: true, languages: "*", title: "Possible AI provider API key",
+    pattern: /\bsk-(ant|proj)-[A-Za-z0-9_-]{20,}/, fix: "Revoke the key." },
+  { id: "secret-package-token", severity: "Critical", secret: true, languages: "*", title: "Possible package registry token",
+    pattern: /\bnpm_[A-Za-z0-9]{36}\b|\bpypi-AgE[A-Za-z0-9_-]{50,}/, fix: "Revoke the token." },
+  { id: "secret-sendgrid-key", severity: "Critical", secret: true, languages: "*", title: "Possible SendGrid key",
+    pattern: /\bSG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}/, fix: "Revoke the key." },
+  { id: "secret-private-key", severity: "Critical", secret: true, languages: "*", title: "Private key in repo",
+    pattern: /-----BEGIN ((RSA|EC|DSA|OPENSSH|ENCRYPTED) )?PRIVATE KEY-----/, fix: "Remove it and issue a new key." },
+  { id: "secret-url-password", severity: "High", secret: true, languages: "*", title: "Password inside a connection URL",
+    pattern: /\b(postgres(ql)?|mysql|mongodb(\+srv)?|redis|amqps?):\/\/[^\s:@/"'<>${}]+:[^\s@/"'<>${}]{4,}@/i, fix: "Read the connection URL from the environment." },
+  { id: "secret-hardcoded", severity: "Medium", secret: true, languages: "*", title: "Possible hardcoded password or API key",
+    pattern: /(password|passwd|secret|api_?key|token)\w*["']?\s*(:=|=>|[:=])\s*["'](?!--|\$|\{|<|%|var\(|your|example|change|xxx|[a-z]+[.#_-][a-z.#_-]*["'])[^"'\s]{8,}["']/i, fix: "Move it to an environment variable." },
+  { id: "secret-dotenv", severity: "Medium", secret: true, languages: ["dotenv"], title: "Possible secret in a committed .env file",
+    pattern: /^\s*(export\s+)?\w*(PASSWORD|SECRET|TOKEN|API_?KEY)\w*=(?!["']?(\$|<|your|example|change|xxx))[^\s#]{8,}/i, fix: "Remove the file from git and replace the value." },
+
+  // Python
+  { id: "python-shell", severity: "High", languages: ["python"], title: "Runs a shell command",
+    pattern: /\bos\.(system|popen)\s*\(|shell\s*=\s*True/, fix: "Pass an argument list without a shell." },
+  { id: "python-eval", severity: "High", languages: ["python"], title: "Executes text as code",
+    pattern: /(^|[^.\w])(eval|exec)\s*\(/, fix: "Use ast.literal_eval or explicit parsing." },
+  { id: "python-deserialize", severity: "High", languages: ["python"], title: "Unsafe deserialization",
+    pattern: /\b(pickle|dill|cloudpickle|marshal)\.loads?\s*\(|\byaml\.(unsafe_load|load)\s*\((?!.*SafeLoader)/, fix: "Use JSON or yaml.safe_load." },
+  { id: "python-model-load", severity: "Medium", languages: ["python"], title: "Model loading that can run code",
+    pattern: /trust_remote_code\s*=\s*True|weights_only\s*=\s*False/, fix: "Load weights only (safetensors) and pin a reviewed revision." },
+  { id: "python-sql", severity: "High", languages: ["python"], title: "SQL built from strings",
+    pattern: /\.execute\w*\s*\(\s*(f["']|["'][^"']*["']\s*(\+|%|\.format))/, fix: "Use parameterized queries." },
+  { id: "python-flask-debug", severity: "Medium", languages: ["python"], title: "Web debugger enabled",
+    pattern: /\.run\s*\(.*debug\s*=\s*True|^\s*DEBUG\s*=\s*True/, fix: "Turn debug off outside local development." },
+
+  // JavaScript, TypeScript, HTML
+  { id: "js-shell", severity: "High", languages: ["javascript"], title: "Runs a shell command",
+    pattern: /\bexecSync\s*\(|child_process["'`]?\)?\.exec\s*\(|\bshell\s*:\s*true/, fix: "Use execFile with fixed arguments." },
+  { id: "js-child-process", severity: "Low", languages: ["javascript"], title: "Can start other programs",
+    pattern: /(require\s*\(|from\s|import\s*\(?)\s*["'](node:)?child_process["']/, fix: "Check that no user input reaches the command." },
+  { id: "js-eval", severity: "High", languages: ["javascript", "html"], title: "Executes text as code",
+    pattern: /(^|[^.\w])eval\s*\((?!\s*\))|\bnew\s+Function\s*\(/, fix: "Replace with explicit parsing or a lookup table." },
+  { id: "js-html", severity: "Low", languages: ["javascript", "html"], title: "Possible unsafe HTML insert",
+    pattern: /\.(innerHTML|outerHTML)\s*\+?=(?!=)|dangerouslySetInnerHTML|\bdocument\.write\s*\(|\bv-html=|\{@html\b/, fix: "Use textContent or sanitize." },
+  { id: "js-sql", severity: "High", languages: ["javascript"], title: "SQL built from strings",
+    pattern: /\.(query|execute|raw)\s*\(\s*(`\s*(select|insert|update|delete)\b[^`]*\$\{|["']\s*(select|insert|update|delete)\b[^"']*["']\s*\+)/i, fix: "Use parameterized queries." },
+
+  // Java, Kotlin, Scala
+  { id: "jvm-shell", severity: "High", languages: JVM, title: "Runs a system command",
+    pattern: /getRuntime\s*\(?\)?\s*\.exec\s*\(/, fix: "Use ProcessBuilder with fixed arguments." },
+  { id: "jvm-deserialize", severity: "High", languages: JVM, title: "Unsafe deserialization",
+    pattern: /\bObjectInputStream\s*\(|\bXMLDecoder\s*\(|\.enableDefaultTyping\s*\(/, fix: "Use JSON with explicit types, or an ObjectInputFilter." },
+  { id: "jvm-sql", severity: "High", languages: JVM, title: "SQL built from strings",
+    pattern: /\.(executeQuery|executeUpdate|execute|prepareStatement|createQuery|createNativeQuery)\s*\(\s*"[^"]*("\s*\+|\$\{?\w)/, fix: "Use PreparedStatement parameters." },
+
+  // Go
+  { id: "go-shell", severity: "High", languages: ["go"], title: "Runs a shell command",
+    pattern: /exec\.Command(Context)?\s*\(.*"(sh|bash|cmd|powershell)(\.exe)?"/, fix: "Call the program directly with separate arguments." },
+  { id: "go-sql", severity: "High", languages: ["go"], title: "SQL built from strings",
+    pattern: /\.(Query|QueryRow|Exec)(Context)?\s*\(.*(fmt\.Sprintf\s*\(|"\s*\+)/, fix: "Use query placeholders." },
+  { id: "go-template", severity: "Medium", languages: ["go"], title: "HTML escaping bypassed",
+    pattern: /\btemplate\.(HTML|JS|URL)\s*\(/, fix: "Let html/template escape the value." },
+
+  // Ruby
+  { id: "ruby-eval", severity: "High", languages: ["ruby"], title: "Executes text as code",
+    pattern: /(^|[^.\w])eval[\s(]|\.(instance_eval|class_eval)\s*\(/, fix: "Use explicit parsing or a lookup table." },
+  { id: "ruby-shell", severity: "High", languages: ["ruby"], title: "Shell command with inserted values",
+    pattern: /(\b(system|exec|spawn|popen)[\s(]+"|`|%x[({[])[^"`]*#\{/, fix: "Pass arguments separately: system(\"cmd\", arg)." },
+  { id: "ruby-deserialize", severity: "High", languages: ["ruby"], title: "Unsafe deserialization",
+    pattern: /\bMarshal\.(load|restore)\b|\bYAML\.(unsafe_load|load)\b(?!_file)/, fix: "Use JSON or YAML.safe_load." },
+  { id: "ruby-sql", severity: "High", languages: ["ruby"], title: "SQL built from strings",
+    pattern: /\.(where|find_by_sql|execute|order)[\s(]+"[^"]*#\{/, fix: "Use bound parameters." },
+
+  // PHP
+  { id: "php-eval", severity: "High", languages: ["php"], title: "Executes text as code",
+    pattern: /(^|[^>:\w])(eval|assert|create_function)\s*\(\s*["'$]/, fix: "Remove dynamic code execution." },
+  { id: "php-shell", severity: "High", languages: ["php"], title: "Runs a shell command",
+    pattern: /(^|[^>:\w])(shell_exec|system|passthru|exec|popen|proc_open)\s*\(/, fix: "Avoid the shell, or use escapeshellarg on every value." },
+  { id: "php-deserialize", severity: "High", languages: ["php"], title: "Unsafe deserialization",
+    pattern: /(^|[^>:\w])unserialize\s*\((?!.*allowed_classes)/, fix: "Use json_decode." },
+  { id: "php-include", severity: "High", languages: ["php"], title: "Includes a file chosen by the request",
+    pattern: /\b(include|require)(_once)?[\s(]+.*\$_(GET|POST|REQUEST|COOKIE)/, fix: "Choose from a fixed list of files." },
+  { id: "php-sql", severity: "High", languages: ["php"], title: "Request data inside SQL",
+    pattern: /\b(select|insert|update|delete)\b.*\$_(GET|POST|REQUEST|COOKIE)/i, fix: "Use prepared statements." },
+  { id: "php-xss", severity: "High", languages: ["php"], title: "Prints request data unescaped",
+    pattern: /(\becho|<\?=)\s*\(?\s*\$_(GET|POST|REQUEST|COOKIE)/, fix: "Wrap the value in htmlspecialchars." },
+
+  // C#
+  { id: "csharp-deserialize", severity: "High", languages: ["csharp"], title: "Unsafe deserialization",
+    pattern: /\bnew\s+(BinaryFormatter|SoapFormatter|NetDataContractSerializer|LosFormatter)\b|TypeNameHandling\.(All|Auto|Objects)/, fix: "Use System.Text.Json with known types." },
+  { id: "csharp-sql", severity: "High", languages: ["csharp"], title: "SQL built from strings",
+    pattern: /(SqlCommand|FromSqlRaw|ExecuteSqlRaw)\s*\(\s*(\$@?"[^"]*\{|"[^"]*"\s*\+)/, fix: "Use SQL parameters." },
+  { id: "csharp-raw-html", severity: "Medium", languages: ["csharp"], title: "Possible unsafe HTML insert",
+    pattern: /\bHtml\.Raw\s*\(/, fix: "Let Razor encode the value." },
+
+  // C and C++
+  { id: "c-unsafe-copy", severity: "High", languages: ["c"], title: "Copy with no length limit",
+    pattern: /(^|[^.\w>])(gets|strcpy|strcat|sprintf|vsprintf)\s*\(/, fix: "Use fgets, snprintf or another bounded function." },
+  { id: "c-shell", severity: "High", languages: ["c"], title: "Runs a shell command",
+    pattern: /(^|[^.\w>])(system|popen)\s*\(/, fix: "Use execve or posix_spawn with fixed arguments." },
+  { id: "c-format", severity: "High", languages: ["c"], title: "Variable used as a format string",
+    pattern: /(^|[^.\w>])(printf\s*\(\s*|syslog\s*\(\s*\w+\s*,\s*)[a-z_]\w*\s*\)/, fix: "Use printf(\"%s\", value)." },
+
+  // Rust, Swift, Dart, Elixir
+  { id: "rust-unsafe", severity: "Low", languages: ["rust"], title: "Unsafe block",
+    pattern: /\bunsafe\s*(\{|fn\b|impl\b)/, fix: "Review the block's memory safety by hand." },
+  { id: "rust-shell", severity: "High", languages: ["rust"], title: "Runs a shell command",
+    pattern: /Command::new\s*\(\s*"(sh|bash|cmd|powershell)(\.exe)?"/, fix: "Call the program directly with .arg()." },
+  { id: "swift-webview-script", severity: "Medium", languages: ["swift"], title: "Web view runs built-up script",
+    pattern: /evaluateJavaScript\s*\(\s*"[^"]*\\\(/, fix: "Use callAsyncJavaScript with arguments." },
+  { id: "dart-tls", severity: "High", languages: ["dart"], title: "Accepts any TLS certificate",
+    pattern: /badCertificateCallback\s*=.*(=>\s*true|return\s+true)/, fix: "Keep certificate checks on." },
+  { id: "elixir-eval", severity: "High", languages: ["elixir"], title: "Executes text as code",
+    pattern: /\bCode\.eval_(string|quoted|file)\b/, fix: "Use explicit parsing." },
+  { id: "elixir-deserialize", severity: "High", languages: ["elixir"], title: "Unsafe deserialization",
+    pattern: /:erlang\.binary_to_term\s*\((?!.*:safe)/, fix: "Pass [:safe], or use JSON." },
+
+  // Perl, R, Lua
+  { id: "perl-eval", severity: "High", languages: ["perl"], title: "Executes text as code",
+    pattern: /\beval\s*\(?\s*["$]/, fix: "Use eval { } blocks for errors, never for text." },
+  { id: "perl-shell", severity: "High", languages: ["perl"], title: "Shell command with inserted values",
+    pattern: /(\b(system|exec)[\s(]+"|`)[^"`]*\$\w/, fix: "Use the list form: system($cmd, @args)." },
+  { id: "r-eval", severity: "High", languages: ["r"], title: "Executes text as code",
+    pattern: /\beval\s*\(\s*(parse|str2lang)\s*\(/, fix: "Use explicit parsing." },
+  { id: "r-shell", severity: "High", languages: ["r"], title: "Shell command built from strings",
+    pattern: /\b(system|shell)\s*\(\s*paste0?\s*\(/, fix: "Use system2 with an args vector." },
+  { id: "lua-exec", severity: "High", languages: ["lua"], title: "Runs a command or text as code",
+    pattern: /\bos\.execute\s*\(|\bio\.popen\s*\(|\bloadstring\s*\(/, fix: "Avoid it, or allow only fixed values." },
+
+  // Solidity
+  { id: "solidity-tx-origin", severity: "High", languages: ["solidity"], title: "Permission check on tx.origin",
+    pattern: /\btx\.origin\b/, fix: "Use msg.sender." },
+  { id: "solidity-delegatecall", severity: "High", languages: ["solidity"], title: "Runs another contract's code",
+    pattern: /\.delegatecall\s*[({]|\bselfdestruct\s*\(/, fix: "Allow only fixed, trusted targets." },
+
+  // Shell and PowerShell
+  { id: "shell-pipe-to-shell", severity: "High", languages: ["shell", "docker", "workflow"], title: "Runs a downloaded script directly",
+    pattern: /\b(curl|wget)\b[^|;]*\|\s*(sudo\s+)?(ba|z|k)?sh\b/, fix: "Download, verify a checksum, then run." },
+  { id: "shell-eval", severity: "Medium", languages: ["shell"], title: "Executes text as code",
+    pattern: /(^|[;&|]\s*|\s)eval\s+["'$`]/, fix: "Use arrays for commands instead of eval." },
+  { id: "powershell-iex", severity: "High", languages: ["powershell"], title: "Executes text as code",
+    pattern: /\b(Invoke-Expression|iex)\b/i, fix: "Call commands directly with parameters." },
+
+  // Several languages
+  { id: "tls-disabled", severity: "High", languages: ["python", "javascript", "go", "ruby", "php", "csharp", "c", "rust", "shell"], title: "TLS verification turned off",
+    pattern: /\bverify\s*=\s*False|rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED\W+0|InsecureSkipVerify\s*:\s*true|VERIFY_NONE|CURLOPT_SSL_VERIFY(PEER|HOST)\s*,\s*(false|0)|DangerousAcceptAnyServerCertificateValidator|danger_accept_invalid_certs\s*\(\s*true|\bcurl\s+(.*\s)?(-k|--insecure)\b/, fix: "Keep certificate checks on." },
+  { id: "weak-hash", severity: "Low", languages: ["python", "javascript", "java", "kotlin", "scala", "go", "ruby", "csharp"], title: "Weak hash (MD5 or SHA-1)",
+    pattern: /\bhashlib\.(md5|sha1)\b|createHash\s*\(\s*["'](md5|sha1)["']|MessageDigest\.getInstance\s*\(\s*"(MD5|SHA-?1)"|\b(md5|sha1)\.(New|Sum)\s*\(|Digest::(MD5|SHA1)\b|\b(MD5|SHA1)\.Create\s*\(/i, fix: "Use SHA-256, or bcrypt/argon2 for passwords." },
+  { id: "deletes-files", severity: "Medium", languages: ["python", "javascript", "go"], title: "Deletes files (review before exposing to agents)",
+    pattern: /\bshutil\.rmtree\s*\(|\bos\.(remove|unlink|RemoveAll)\s*\(|\bfs\.(rm|unlink)\w*\s*\(/, fix: "Require confirmation and restrict the paths." },
+
+  // Docker, Terraform, Kubernetes, GitHub Actions
+  { id: "docker-unpinned", severity: "Low", languages: ["docker"], title: "Base image uses the latest tag",
+    pattern: /^\s*FROM\s+(--platform=\S+\s+)?\S+:latest\b/i, fix: "Pin a version or digest." },
+  { id: "docker-remote-add", severity: "Medium", languages: ["docker"], title: "Adds a remote file unverified",
+    pattern: /^\s*ADD\s+(?!.*--checksum)(--\S+\s+)*https?:\/\//i, fix: "Use ADD --checksum, or COPY a vetted file." },
+  { id: "terraform-open-network", severity: "Medium", languages: ["terraform"], title: "Open to the whole internet (fine for outbound rules)",
+    pattern: /cidr_(blocks|ipv4|ipv6)\s*=.*"(0\.0\.0\.0\/0|::\/0)"/, fix: "Limit inbound rules to known address ranges." },
+  { id: "terraform-public", severity: "High", languages: ["terraform"], title: "Publicly accessible resource",
+    pattern: /publicly_accessible\s*=\s*true|acl\s*=\s*"public-read(-write)?"/, fix: "Make the resource private." },
+  { id: "terraform-iam-wildcard", severity: "Medium", languages: ["terraform"], title: "Policy allows everything",
+    pattern: /"?\b(actions?|resources?)"?\s*[=:]\s*\[?\s*"\*"/i, fix: "List only the actions and resources needed." },
+  { id: "kubernetes-privileged", severity: "High", languages: ["yaml"], title: "Container has host-level access",
+    pattern: /^\s*-?\s*(privileged|hostNetwork|hostPID|hostIPC|allowPrivilegeEscalation)\s*:\s*true\b/, fix: "Remove it, or grant only the capability needed." },
+  { id: "workflow-injection", severity: "High", languages: ["workflow"], title: "Untrusted text inserted into a workflow",
+    pattern: /^(?!\s*(-\s*)?(if|[A-Z][A-Z0-9_]*)\s*:).*\$\{\{[^}]*(github\.event\.(issue|pull_request|comment|review|discussion)\.(title|body|head\.ref)|github\.head_ref)/, fix: "Pass it through env and quote the variable." },
+  { id: "workflow-target", severity: "Medium", languages: ["workflow"], title: "Workflow for outside pull requests has secrets",
+    pattern: /\bpull_request_target\b/, fix: "Use pull_request, or never check out the pull request's code." },
+  { id: "workflow-unpinned", severity: "Low", languages: ["workflow"], title: "Action follows a moving branch",
+    pattern: /uses:\s*["']?[^\s@]+@(main|master|latest|dev|develop)\b/, fix: "Pin the action to a commit SHA." }
+];
+
+// src/dependencies.js
+// Reads exact dependency versions out of lockfiles and manifests.
+// Version ranges are not guessed at. To add a format, add an entry to PARSERS:
+// [path pattern, OSV ecosystem name, text => [[name, version], ...]]
+
+const matches = (text, re) => [...text.matchAll(re)].map(m => [m[1], m[2]]);
+
+function npmLock(text) {
+  const lock = JSON.parse(text), out = [];
+  for (const [key, v] of Object.entries(lock.packages || {}))
+    if (key.includes("node_modules/") && !v.link) out.push([v.name || key.split("node_modules/").pop(), v.version]);
+  if (!lock.packages) (function walk(deps) {
+    for (const [name, v] of Object.entries(deps || {})) { out.push([name, v.version]); walk(v.dependencies); }
+  })(lock.dependencies);
+  return out;
+}
+
+function yarnLock(text) {
+  const out = [];
+  let name = null;
+  for (const line of text.split(/\r?\n/)) {
+    if (/^\S.*:$/.test(line)) {
+      const spec = line.replace(/^"/, "");
+      // Workspaces and local paths are the repo's own code, not dependencies.
+      name = /@(workspace|file|link|portal):/.test(spec) ? null
+        : (spec.match(/@npm:(@?[^@,"\s]+)@/) || spec.match(/^(@?[^@,"\s]+)@/) || [])[1];
+    } else {
+      const v = line.match(/^ {2}version:? "?([^"\s]+)"?$/);
+      if (v && name) { out.push([name, v[1]]); name = null; }
+    }
+  }
+  return out;
+}
+
+// [[package]] tables: Cargo.lock, poetry.lock, uv.lock, pdm.lock
+function tomlPackages(text, keep = () => true) {
+  return text.split(/^\[\[package\]\]\s*$/m).slice(1).filter(keep).map(block => [
+    (block.match(/^name = "([^"]+)"/m) || [])[1],
+    (block.match(/^version = "([^"]+)"/m) || [])[1]
+  ]);
+}
+
+function pipfileLock(text) {
+  const lock = JSON.parse(text);
+  return [lock.default, lock.develop].flatMap(group =>
+    Object.entries(group || {}).map(([name, v]) => [name, (v.version || "").replace(/^==/, "")]));
+}
+
+function goMod(text) {
+  const blocks = [...text.matchAll(/^require\s*\(([\s\S]*?)^\)/gm)].map(m => m[1]).join("\n");
+  const single = [...text.matchAll(/^require\s+([^\s(]+\s+v\S+)/gm)].map(m => m[1]).join("\n");
+  return matches(blocks + "\n" + single, /^\s*([^\s/]\S*)\s+v(\S+)/gm);
+}
+
+function pom(text) {
+  const xml = text.replace(/<\!--[\s\S]*?-->/g, "");
+  const tag = (s, name) => (s.match(new RegExp(`<${name}>\\s*([^<]*?)\\s*</${name}>`)) || [])[1];
+  return [...xml.matchAll(/<dependency>([\s\S]*?)<\/dependency>/g)].map(([, dep]) => {
+    const raw = tag(dep.replace(/<exclusions>[\s\S]*?<\/exclusions>/, ""), "version") || "";
+    const version = raw.replace(/\$\{([\w.-]+)\}/g, (all, key) => tag(xml, key.replace(/\./g, "\\.")) || all);
+    return [`${tag(dep, "groupId")}:${tag(dep, "artifactId")}`, version];
+  });
+}
+
+const gradle = text => [
+  ...matches(text, /["']([\w.-]+:[\w.-]+):(\d[\w.+-]*)["']/g),
+  ...[...text.matchAll(/group\s*[:=]\s*["']([^"']+)["']\s*,\s*name\s*[:=]\s*["']([^"']+)["']\s*,\s*version\s*[:=]\s*["']([^"']+)["']/g)]
+    .map(m => [`${m[1]}:${m[2]}`, m[3]])
+];
+
+function gradleCatalog(text) {
+  const versions = Object.fromEntries(matches(text, /^\s*([\w.-]+)\s*=\s*["']([^"']+)["']\s*$/gm));
+  return [
+    ...matches(text, /=\s*["']([\w.-]+:[\w.-]+):(\d[^"']*)["']/g),
+    ...[...text.matchAll(/^.*\{(.*)\}/gm)].map(([, body]) => {
+      const get = key => (body.match(new RegExp(`(?:^|[\\s,])${key}\\s*=\\s*["']([^"']+)["']`)) || [])[1];
+      return [get("module") || `${get("group")}:${get("name")}`, get("version") || versions[get("version\\.ref")]];
+    })
+  ];
+}
+
+function gemLock(text) {
+  // Only the GEM section: PATH and GIT sections are not rubygems.org releases.
+  return [...text.matchAll(/^GEM\r?\n([\s\S]*?)(?=^\S|(?![\s\S]))/gm)]
+    .flatMap(m => matches(m[1], /^ {4}([\w.-]+) \(([\w.]+)(?:-[\w.-]+)?\)/gm));
+}
+
+function composerLock(text) {
+  const lock = JSON.parse(text);
+  return [...(lock.packages || []), ...(lock["packages-dev"] || [])].map(p => [p.name, (p.version || "").replace(/^v/, "")]);
+}
+
+function nugetProject(text) {
+  const attr = (s, name) => (s.match(new RegExp(`\\b${name}\\s*=\\s*"([^"]+)"`, "i")) || [])[1];
+  return [...text.matchAll(/<Package(?:Reference|Version)\s([^>]*?)(?:\/>|>([\s\S]*?)<\/Package(?:Reference|Version)>)/gi)]
+    .map(([, attrs, body = ""]) => [attr(attrs, "Include"), attr(attrs, "Version") || (body.match(/<Version>([^<]+)</i) || [])[1]]);
+}
+
+const nugetLock = text => Object.values(JSON.parse(text).dependencies || {}).flatMap(group =>
+  Object.entries(group).filter(([, v]) => v.type !== "Project").map(([name, v]) => [name, v.resolved]));
+
+function pubLock(text) {
+  return text.split(/^ {2}(?=\S)/m).slice(1).filter(b => /source: hosted/.test(b))
+    .map(b => [b.match(/^([^:\s]+):/)?.[1], b.match(/^ {4}version: "?([^"\s]+)/m)?.[1]]);
+}
+
+const renvLock = text => Object.values(JSON.parse(text).Packages || {})
+  .filter(p => p.Source === "Repository").map(p => [p.Package, p.Version]);
+
+function swiftResolved(text) {
+  const data = JSON.parse(text);
+  return (data.pins || data.object?.pins || []).map(p => [
+    (p.location || p.repositoryURL || "").replace(/^(https?:\/\/|git@)/, "").replace(/\.git$/, "").replace(/^([^/:]+):/, "$1/"),
+    p.state?.version
+  ]);
+}
+
+const PARSERS = [
+  [/(^|\/)(package-lock|npm-shrinkwrap)\.json$/, "npm", npmLock],
+  [/(^|\/)yarn\.lock$/, "npm", yarnLock],
+  [/(^|\/)pnpm-lock\.yaml$/, "npm", t => matches(t, /^ {2}['"]?\/?((?:@[^@/\s]+\/)?[^@/\s'"]+)[@/](\d[^\s('":_]*)/gm)],
+  [/(^|\/)requirements([^/]*|\/[^/]+)\.txt$|(^|\/)pyproject\.toml$/, "PyPI",
+    t => matches(t, /^\s*(?:[\w-]+\s*=\s*\[\s*)?["']?([A-Za-z0-9_.-]+)(?:\[[^\]]*\])?\s*==\s*([0-9][\w.+!-]*)(?!\.?\*)/gm)],
+  [/(^|\/)(poetry|pdm)\.lock$/, "PyPI", t => tomlPackages(t)],
+  [/(^|\/)uv\.lock$/, "PyPI", t => tomlPackages(t, b => !/^source = \{ (virtual|editable|directory)/m.test(b))],
+  [/(^|\/)Pipfile\.lock$/, "PyPI", pipfileLock],
+  [/(^|\/)go\.mod$/, "Go", goMod],
+  [/(^|\/)pom\.xml$/, "Maven", pom],
+  [/(^|\/)[^/]*\.gradle(\.kts)?$/, "Maven", gradle],
+  [/(^|\/)gradle\.lockfile$/, "Maven", t => matches(t, /^([\w.-]+:[\w.-]+):([^=\s]+)=/gm)],
+  [/(^|\/)[^/]*\.versions\.toml$/, "Maven", gradleCatalog],
+  [/(^|\/)(Gemfile|gems)\.lock(ed)?$/, "RubyGems", gemLock],
+  [/(^|\/)composer\.lock$/, "Packagist", composerLock],
+  [/(^|\/)Cargo\.lock$/, "crates.io", t => tomlPackages(t, b => /^source = "registry/m.test(b))],
+  [/\.(cs|fs|vb)proj$|(^|\/)Directory\.Packages\.props$/, "NuGet", nugetProject],
+  [/(^|\/)packages\.config$/, "NuGet", t => matches(t, /<package\s+id="([^"]+)"\s+version="([^"]+)"/g)],
+  [/(^|\/)packages\.lock\.json$/, "NuGet", nugetLock],
+  [/(^|\/)pubspec\.lock$/, "Pub", pubLock],
+  [/(^|\/)mix\.lock$/, "Hex", t => matches(t, /\{:hex, :"?([\w.]+)"?, "([^"]+)"/g)],
+  [/(^|\/)renv\.lock$/, "CRAN", renvLock],
+  [/(^|\/)Package\.resolved$/, "SwiftURL", swiftResolved]
+];
+
+const isDependencyFile = path => PARSERS.some(([re]) => re.test(path));
+
+function parseDependencies(path, text) {
+  const parser = PARSERS.find(([re]) => re.test(path));
+  if (!parser) return [];
+  return parser[2](text)
+    .filter(([name, version]) => name && /^\d/.test(version || "") && !/[*,]|:\/\//.test(version))
+    .map(([name, version]) => ({ name, version, ecosystem: parser[1], path }));
+}
+
+// src/osv.js
+// Looks up known vulnerabilities at https://osv.dev.
+const OSV = "https://api.osv.dev/v1";
+const MAX_DETAILS = 300;
+const LEVEL = { CRITICAL: "Critical", HIGH: "High", MODERATE: "Medium", MEDIUM: "Medium", LOW: "Low" };
+const WEIGHT = ["Low", "Medium", "High", "Critical"];
+
+async function osvJson(fetcher, url, body) {
+  const r = await fetcher(url, body && { method: "POST", body: JSON.stringify(body) });
+  if (!r.ok) throw new Error("OSV returned status " + r.status);
+  return r.json();
+}
+
+async function eachLimit(items, limit, work) {
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) await work(items[next++]);
+  }));
+}
+
+async function checkDependencies(deps, fetcher = fetch) {
+  const unique = [...new Map(deps.map(d => [[d.ecosystem, d.name, d.version].join("|"), d])).values()];
+  const ids = new Map(unique.map(d => [d, new Set()]));
+
+  for (let i = 0; i < unique.length; i += 500) {
+    let pending = unique.slice(i, i + 500).map(dep => ({ dep }));
+    while (pending.length) {
+      const { results } = await osvJson(fetcher, `${OSV}/querybatch`, {
+        queries: pending.map(({ dep, token }) => ({
+          package: { name: dep.name, ecosystem: dep.ecosystem }, version: dep.version, ...(token && { page_token: token })
+        }))
+      });
+      const more = [];
+      results.forEach((res, j) => {
+        (res.vulns || []).forEach(v => ids.get(pending[j].dep).add(v.id));
+        if (res.next_page_token) more.push({ dep: pending[j].dep, token: res.next_page_token });
+      });
+      pending = more;
+    }
+  }
+
+  // Severity and fixed versions need one request per advisory.
+  const all = [...new Set([...ids.values()].flatMap(s => [...s]))];
+  const details = new Map();
+  await eachLimit(all.slice(0, MAX_DETAILS), 8, async id => {
+    try { details.set(id, await osvJson(fetcher, `${OSV}/vulns/${encodeURIComponent(id)}`)); } catch { /* counted below */ }
+  });
+
+  const findings = [];
+  for (const [dep, set] of ids) {
+    if (!set.size) continue;
+    const found = [...set].map(id => details.get(id)).filter(Boolean);
+    const levels = found.map(v => LEVEL[v.database_specific?.severity]).filter(Boolean);
+    // With no published rating, assume High so it is not overlooked.
+    const severity = levels.sort((a, b) => WEIGHT.indexOf(b) - WEIGHT.indexOf(a))[0] || "High";
+    const fixed = new Set(found.flatMap(v => v.affected || [])
+      .filter(a => a.package?.ecosystem === dep.ecosystem && a.package.name.toLowerCase() === dep.name.toLowerCase())
+      .flatMap(a => a.ranges || []).filter(r => r.type !== "GIT").flatMap(r => r.events).map(e => e.fixed).filter(Boolean));
+    findings.push({
+      rule: "vulnerable-dependency", severity, title: `Known vulnerability: ${dep.name} ${dep.version}`, path: dep.path,
+      code: [...set].join(", "),
+      fix: fixed.size ? `Upgrade. Fixes were released in: ${[...fixed].slice(0, 8).join(", ")}${fixed.size > 8 ? ", …" : ""}` : "No fixed version is listed. Consider a replacement."
+    });
+  }
+  return { findings, checked: unique.length, missingDetails: all.length - details.size };
+}
+
+// src/scan.js
+
+const SEVERITIES = ["Critical", "High", "Medium", "Low"];
+const MAX_LINE = 1000;
+const MAX_SOURCE_SIZE = 500000, MAX_DEPENDENCY_SIZE = 10000000;
+
+function scanText(path, text, { allowIgnore = false } = {}) {
+  const languages = languagesOf(path);
+  const rules = RULES.filter(r => r.languages === "*" || r.languages.some(l => languages.includes(l)));
+  const findings = [];
+  let longLines = 0;
+  text.split(/\r?\n/).forEach((line, i) => {
+    if (line.length > MAX_LINE) { longLines++; return; }
+    const comment = isComment(line, languages);
+    const hits = rules.filter(r => (r.secret || !comment) && r.pattern.test(line));
+    if (!hits.length) return;
+    // A secret on the line hides the line for every rule that matched it.
+    const hide = hits.some(r => r.secret);
+    for (const r of hits) {
+      if (allowIgnore && line.includes(`maitscan-ignore: ${r.id}`)) continue;
+      findings.push({ rule: r.id, severity: r.severity, title: r.title, path, line: i + 1,
+        code: hide ? "(line hidden, it may contain a secret)" : line.trim().slice(0, 160), fix: r.fix });
+    }
+  });
+  return { findings, longLines };
+}
+
+/**
+ * Scans a source: { name, list(): [{ path, size }], read(path): text, notes?, info? }.
+ * complete is false when something that should have been checked was not.
+ */
+async function scan(source, { maxFiles = Infinity, offline = false, allowIgnore = false, exclude = [], fetcher = fetch, onProgress = () => {} } = {}) {
+  onProgress("Reading file list…");
+  const listed = await source.list();
+  const eligible = listed.filter(f => !SKIP_PATH.test(f.path)
+    && !exclude.some(e => f.path === e || f.path.startsWith(e.replace(/\/*$/, "/")))
+    && (languagesOf(f.path).length || isDependencyFile(f.path)));
+  // Dependency files and code first, so the file limit drops the least useful ones.
+  const rank = f => isDependencyFile(f.path) ? 0 : isSource(f.path) ? 1 : 2;
+  const sized = eligible.filter(f => f.size <= (isDependencyFile(f.path) ? MAX_DEPENDENCY_SIZE : MAX_SOURCE_SIZE))
+    .sort((a, b) => rank(a) - rank(b) || (a.path < b.path ? -1 : 1));
+  const files = sized.slice(0, maxFiles);
+
+  const findings = [], deps = [], notes = [...(source.notes || [])], languages = {};
+  let complete = !notes.length, filesScanned = 0, longLineFiles = 0;
+  const unread = [], unparsed = [];
+  await eachLimit(files, 8, async f => {
+    let text;
+    try { text = await source.read(f.path); } catch { unread.push(f.path); return; }
+    const result = scanText(f.path, text, { allowIgnore });
+    findings.push(...result.findings);
+    if (result.longLines) longLineFiles++;
+    if (isDependencyFile(f.path)) {
+      try { deps.push(...parseDependencies(f.path, text)); } catch { unparsed.push(f.path); }
+    }
+    for (const l of languagesOf(f.path)) languages[l] = (languages[l] || 0) + 1;
+    filesScanned++;
+    if (filesScanned % 10 === 0) onProgress(`Scanning files… ${filesScanned} of ${files.length}`);
+  });
+
+  const problem = text => { notes.push(text); complete = false; };
+  if (unread.length) problem(`${unread.length} file(s) could not be read, such as ${unread[0]}.`);
+  if (unparsed.length) problem(`${unparsed.length} dependency file(s) could not be parsed, such as ${unparsed[0]}.`);
+  if (eligible.length > files.length) problem(`${eligible.length - files.length} file(s) skipped because of size or the file limit.`);
+  if (longLineFiles) notes.push(`${longLineFiles} file(s) have lines over ${MAX_LINE} characters. Those lines were not checked.`);
+
+  let dependenciesChecked = 0;
+  if (!deps.length) notes.push("No exact dependency versions found, so no dependencies were checked.");
+  else if (offline) notes.push("Offline: dependencies were not checked.");
+  else {
+    onProgress("Checking dependencies…");
+    try {
+      const result = await checkDependencies(deps, fetcher);
+      findings.push(...result.findings);
+      dependenciesChecked = result.checked;
+      if (result.missingDetails) notes.push(`Details are missing for ${result.missingDetails} advisories, so some severities are assumed to be High.`);
+    } catch { problem("The dependency check failed, so dependencies are not fully checked."); }
+  }
+
+  findings.sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity)
+    || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0) || (a.line || 0) - (b.line || 0));
+  return { name: source.name, info: source.info, findings, notes, complete, filesScanned, dependenciesChecked, languages };
+}
+
+// src/github.js
+function parseGitHubUrl(value) {
+  const m = value.trim().match(/^(?:https?:\/\/)?(?:(?:www\.)?github\.com\/|api\.github\.com\/repos\/)([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/tree\/([^?#]+?))?\/?(?:[?#].*)?$/i);
+  return m && { owner: m[1], repo: m[2], ref: m[3] && decodeURIComponent(m[3]) };
+}
+
+async function githubJson(fetcher, url, token) {
+  const r = await fetcher(url, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined);
+  if (r.status === 401) throw new Error("GitHub rejected the token.");
+  if (r.status === 403 || r.status === 429) throw new Error("GitHub refused the request, most likely its rate limit (60 requests an hour without a token). Try again later.");
+  if (r.status === 404) throw new Error("Repo or branch not found, or the repo is private.");
+  if (!r.ok) throw new Error("GitHub returned status " + r.status);
+  return r.json();
+}
+
+// Reads a public repo. The token is only sent to api.github.com.
+function githubSource({ owner, repo, ref }, { token, fetcher = fetch } = {}) {
+  const api = `https://api.github.com/repos/${owner}/${repo}`;
+  const source = {
+    name: `${owner}/${repo}`, notes: [],
+    async list() {
+      const info = await githubJson(fetcher, api, token);
+      source.name = info.full_name;
+      source.info = { description: info.description, language: info.language, stars: info.stargazers_count, license: info.license?.spdx_id, url: info.html_url };
+      ref = ref || info.default_branch;
+      const tree = await githubJson(fetcher, `${api}/git/trees/${encodeURIComponent(ref)}?recursive=1`, token);
+      if (tree.truncated) source.notes.push("GitHub truncated the file list, so part of the repo was not seen.");
+      // Mode 120000 is a symbolic link.
+      return tree.tree.filter(f => f.type === "blob" && f.mode !== "120000").map(f => ({ path: f.path, size: f.size }));
+    },
+    async read(path) {
+      const encode = s => s.split("/").map(encodeURIComponent).join("/");
+      const r = await fetcher(`https://raw.githubusercontent.com/${owner}/${repo}/${encode(ref)}/${encode(path)}`);
+      if (!r.ok) throw new Error("Status " + r.status);
+      return r.text();
+    }
+  };
+  return source;
+}
+
+// src/sarif.js
+// SARIF 2.1.0, the format GitHub code scanning and most editors import.
+const SARIF_LEVEL = { Critical: "error", High: "error", Medium: "warning", Low: "note" };
+const SARIF_SCORE = { Critical: "9.5", High: "8.0", Medium: "5.0", Low: "2.0" };
+
+function toSarif(result) {
+  const rules = new Map();
+  for (const f of result.findings) if (!rules.has(f.rule)) {
+    const dependency = f.rule === "vulnerable-dependency";
+    rules.set(f.rule, {
+      id: f.rule,
+      shortDescription: { text: dependency ? "Dependency with a known vulnerability" : f.title },
+      help: { text: dependency ? "Upgrade to a fixed version." : f.fix },
+      // Findings are sorted, so the first one carries the rule's highest severity.
+      properties: { tags: ["security"], "security-severity": SARIF_SCORE[f.severity] }
+    });
+  }
+  return {
+    $schema: "https://json.schemastore.org/sarif-2.1.0.json",
+    version: "2.1.0",
+    runs: [{
+      tool: { driver: { name: "MaitScan", rules: [...rules.values()] } },
+      results: result.findings.map(f => ({
+        ruleId: f.rule,
+        level: SARIF_LEVEL[f.severity],
+        message: { text: f.line ? `${f.title}. ${f.fix}` : `${f.title} (${f.code}). ${f.fix}` },
+        locations: [{ physicalLocation: {
+          artifactLocation: { uri: f.path.split("/").map(encodeURIComponent).join("/") },
+          region: { startLine: f.line || 1 }
+        } }]
+      }))
+    }]
+  };
+}
+
+// web/app.js
+
+const MAX_FILES = 400, MAX_SHOWN = 300;
+const $ = id => document.getElementById(id);
+
+// Repo content is untrusted, so it is only ever inserted as text.
+function el(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+
+function download(name, data) {
+  const link = el("a");
+  link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+function render(result) {
+  const { info, findings, notes } = result, out = $("out");
+  const count = s => findings.filter(f => f.severity === s).length;
+  out.append(el("h2", result.name));
+  if (info.description) out.append(el("p", info.description));
+  out.append(el("p", `${info.language || "Unknown language"} · ${info.stars} stars · License: ${info.license || "none detected"}`));
+  out.append(el("h3", findings.length ? `${findings.length} findings to review` : "No issues matched these checks"));
+  out.append(el("p", `${result.filesScanned} files and ${result.dependenciesChecked} dependencies checked on ${new Date().toLocaleDateString()}. This does not prove the repo is secure, and some findings may be false alarms.`));
+  notes.forEach(n => out.append(el("p", "⚠ " + n)));
+
+  const bar = el("div", "", "bar"), list = el("div"), shown = new Set(SEVERITIES);
+  const filter = el("input");
+  filter.type = "text";
+  filter.placeholder = "Filter by file or issue";
+  filter.setAttribute("aria-label", filter.placeholder);
+  filter.addEventListener("input", draw);
+  for (const s of SEVERITIES) {
+    const label = el("label"), box = el("input");
+    box.type = "checkbox";
+    box.checked = true;
+    box.addEventListener("change", () => { box.checked ? shown.add(s) : shown.delete(s); draw(); });
+    label.append(box, ` ${s} (${count(s)})`);
+    bar.append(label);
+  }
+  bar.append(filter);
+  const file = result.name.replace("/", "-");
+  for (const [text, name, make] of [["Save JSON", `${file}.json`, () => result], ["Save SARIF", `${file}.sarif`, () => toSarif(result)]]) {
+    const button = el("button", text);
+    button.addEventListener("click", () => download(name, make()));
+    bar.append(button);
+  }
+  if (findings.length) out.append(bar);
+  out.append(list);
+
+  function draw() {
+    const word = filter.value.trim().toLowerCase();
+    const visible = findings.filter(f => shown.has(f.severity) && `${f.path} ${f.title} ${f.rule}`.toLowerCase().includes(word));
+    list.textContent = "";
+    visible.slice(0, MAX_SHOWN).forEach(f => {
+      const card = el("div", "", "card " + f.severity);
+      card.append(el("strong", `${f.severity}: ${f.title}`), el("br"),
+        el("small", f.path + (f.line ? `, line ${f.line}` : "")), el("code", f.code), el("div", f.fix));
+      list.append(card);
+    });
+    if (visible.length > MAX_SHOWN) list.append(el("p", `Showing ${MAX_SHOWN} of ${visible.length}. Use the filter, or save the full report.`));
+    if (findings.length && !visible.length) list.append(el("p", "Nothing matches this filter."));
+  }
+  draw();
+}
+
+$("form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const target = parseGitHubUrl($("url").value);
+  const say = t => $("status").textContent = t;
+  $("out").textContent = "";
+  if (!target) return say("Enter a URL like https://github.com/owner/repo");
+  $("go").disabled = true;
+  try {
+    const result = await scan(githubSource(target), { maxFiles: MAX_FILES, onProgress: say });
+    say("");
+    render(result);
+  } catch (err) {
+    say(err instanceof TypeError
+      ? "Could not reach GitHub. Check your connection, ad blocker, VPN or office firewall. Details: " + err.message
+      : err.message);
+  } finally {
+    $("go").disabled = false;
+  }
+});
+</script>
+</body>
+</html>

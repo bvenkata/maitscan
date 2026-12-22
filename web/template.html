@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MaitScan: GitHub repo security check</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 900px; margin: 0 auto; padding: 24px; }
+  form, .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
+  input[type=text] { flex: 1; min-width: 200px; padding: 10px; font: inherit; }
+  button { padding: 10px 16px; font: inherit; cursor: pointer; }
+  .card { border: 1px solid #8886; border-left-width: 5px; border-radius: 8px; padding: 10px 14px; margin: 8px 0; overflow-wrap: anywhere; }
+  .Critical { border-left-color: #a0c; }
+  .High { border-left-color: #d33; }
+  .Medium { border-left-color: #e90; }
+  .Low { border-left-color: #47c; }
+  code { display: block; font-size: 13px; opacity: .8; white-space: pre-wrap; }
+  small { opacity: .75; }
+</style>
+</head>
+<body>
+<h1>MaitScan</h1>
+<p>Checks a public GitHub repo for risky code, leaked secrets and vulnerable dependencies. No AI. The code is never run.</p>
+<form id="form">
+  <input type="text" id="url" aria-label="GitHub repo URL" placeholder="https://github.com/owner/repo" required>
+  <button id="go">Scan</button>
+</form>
+<p id="status" role="status"></p>
+<div id="out"></div>
+<script>
+/* SCRIPT */
+</script>
+</body>
+</html>
