@@ -1,6 +1,8 @@
 # MaitScan
 
-MaitScan checks source code for risky patterns, leaked secrets and dependencies with known vulnerabilities. It covers over 20 languages and 12 package ecosystems. It uses no AI, has no dependencies of its own, and never runs the code it scans.
+MaitScan helps you decide whether to use an open-source project. It checks the license against your planned use, dependencies with known vulnerabilities, risky code, leaked secrets and maintenance, then gives a plain answer with the evidence behind it.
+
+It covers over 20 languages and 12 package ecosystems. It uses no AI, has no dependencies of its own, and never runs the code it scans.
 
 Use it as a web page, a command-line tool or a GitHub Action.
 
@@ -27,6 +29,18 @@ steps:
     with:
       fail-on: high
 ```
+
+## How it decides
+
+There is no AI and no hidden score. Six checks each get a result, and the most serious one sets the answer:
+
+| Answer | When |
+| --- | --- |
+| **Not recommended as it stands** | No license, a license that conflicts with your planned use, or a dependency that ships with the project and is malicious or has a critical vulnerability |
+| **Review before you use it** | Something needs a person to look at it, or a check could not be completed |
+| **No blockers found** | All six checks passed |
+
+Findings in tests, docs and developer tools are listed separately and do not change the answer. When a lockfile does not say which packages only developers install, critical vulnerabilities lead to "Review" instead. The rules are in [`src/assess.js`](src/assess.js). License results are general information, not legal advice.
 
 ## What it checks
 
@@ -62,6 +76,7 @@ Only exact versions are checked. Version ranges are ignored, so commit a lockfil
 | `--output <file>` | Write the report to a file |
 | `--fail-on <severity>` | Exit 1 on findings at or above `critical`, `high`, `medium` or `low` |
 | `--exclude <path>` | Skip a file or folder. Can be repeated. |
+| `--use <plan>` | For GitHub URLs, how you plan to use the project: `closed` (default), `hosted`, `internal` or `open` |
 | `--offline` | Skip the dependency lookup |
 
 With `--fail-on`, an incomplete scan exits 2 so that it cannot pass by accident. Set `GITHUB_TOKEN` to raise GitHub's rate limit when scanning a URL.
@@ -78,7 +93,7 @@ These comments have no effect when scanning a URL, so a repo cannot hide its own
 
 MaitScan matches patterns one line at a time. It does not follow data through a program, so expect false alarms and missed issues. **A clean report does not prove that code is safe.**
 
-It skips folders that usually hold third-party or generated code (such as `node_modules`, `vendor`, `dist` and `build`), very large files, and lines over 1,000 characters. The web page reads up to 400 files per repo. It does not look at git history, where old secrets may remain.
+It skips folders that usually hold third-party or generated code (such as `node_modules`, `vendor`, `dist` and `build`), very large files, and lines over 1,000 characters. The web page reads up to 600 files per repo. It does not look at git history, where old secrets may remain.
 
 ## Privacy
 

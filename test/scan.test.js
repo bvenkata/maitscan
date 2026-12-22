@@ -50,10 +50,11 @@ test("the GitHub token only goes to api.github.com", async () => {
   const fetcher = async (url, options) => {
     seen.push([new URL(url).host, !!options?.headers?.Authorization]);
     if (url.includes("/git/trees/")) return reply({ tree: [{ type: "blob", path: "a.py", size: 1 }] });
+    if (url.includes("/commits/")) return reply({ sha: "abc" });
     return reply(url.includes("raw.") ? "x" : { full_name: "a/b", default_branch: "main" });
   };
   await scan(githubSource({ owner: "a", repo: "b" }, { token: "t", fetcher }), { fetcher });
-  assert.deepEqual(seen, [["api.github.com", true], ["api.github.com", true], ["raw.githubusercontent.com", false]]);
+  assert.deepEqual(new Set(seen.map(String)), new Set(["api.github.com,true", "raw.githubusercontent.com,false"]));
 });
 
 test("SARIF output", async () => {

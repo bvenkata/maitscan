@@ -30,6 +30,7 @@ Add a parser to `PARSERS` in `src/dependencies.js` and a sample to `test/depende
 | Path | Purpose |
 | --- | --- |
 | `src/scan.js` | Picks files, runs rules, collects results |
+| `src/assess.js` | Turns results into an answer |
 | `src/osv.js` | Vulnerability lookup |
 | `src/github.js`, `src/local.js` | Where files come from |
 | `bin/maitscan.js` | Command-line tool |

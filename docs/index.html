@@ -2,32 +2,253 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-bPIgapNCIPJj8mfZwi0KNzUnJCJniUioHD/0eD3sZtk='; style-src 'sha256-VtrHLkWJ6UvJ86+frkLavhOaRyPOld9XwK/n0KiROqA='; connect-src https://api.github.com https://raw.githubusercontent.com https://api.osv.dev; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MaitScan: GitHub repo security check</title>
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Check a public GitHub project before you depend on it: license, known vulnerabilities, risky code, leaked secrets and maintenance.">
+<title>MaitScan: check an open-source project before you use it</title>
 <style>
-  :root { color-scheme: light dark; }
-  body { font: 15px/1.5 system-ui, sans-serif; max-width: 900px; margin: 0 auto; padding: 24px; }
-  form, .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
-  input[type=text] { flex: 1; min-width: 200px; padding: 10px; font: inherit; }
-  button { padding: 10px 16px; font: inherit; cursor: pointer; }
-  .card { border: 1px solid #8886; border-left-width: 5px; border-radius: 8px; padding: 10px 14px; margin: 8px 0; overflow-wrap: anywhere; }
-  .Critical { border-left-color: #a0c; }
-  .High { border-left-color: #d33; }
-  .Medium { border-left-color: #e90; }
-  .Low { border-left-color: #47c; }
-  code { display: block; font-size: 13px; opacity: .8; white-space: pre-wrap; }
-  small { opacity: .75; }
+:root {
+  color-scheme: light dark;
+  --bg: #f5f7f8; --panel: #fff; --ink: #14232c; --soft: #51636e; --line: #d7dfe3; --control: #7d8f99;
+  --brand: #0d5366; --brand-hover: #093e4d; --on-brand: #fff;
+  --pass: #17683d; --pass-bg: #e6f3eb; --review: #855000; --review-bg: #fdf1da;
+  --block: #ab2222; --block-bg: #fbe9e8; --unknown: #4b5b66; --unknown-bg: #e9eef1;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #10191e; --panel: #18242b; --ink: #e8eef1; --soft: #a6b5bd; --line: #2d3d46; --control: #7b8d97;
+    --brand: #7cc7d9; --brand-hover: #a3dbe8; --on-brand: #0b1f26;
+    --pass: #7fd3a2; --pass-bg: #173426; --review: #f0c06a; --review-bg: #3a2d14;
+    --block: #f59d97; --block-bg: #42201f; --unknown: #b4c1c9; --unknown-bg: #283740;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { scroll-padding-top: 16px; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.wrap { max-width: 1080px; margin: 0 auto; padding-inline: 24px; }
+a { color: var(--brand); text-underline-offset: 3px; }
+a:hover { color: var(--brand-hover); }
+:focus-visible { outline: 3px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+[tabindex="-1"]:focus { outline: 0; }
+h1, h2, h3 { line-height: 1.2; text-wrap: balance; margin: 0; }
+h2 { font-size: 24px; letter-spacing: -.01em; }
+h3 { font-size: 17px; }
+p { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+.skip { position: absolute; left: -9999px; }
+.skip:focus { left: 16px; top: 12px; background: var(--panel); padding: 8px 12px; z-index: 1; }
+
+.top { background: var(--panel); border-bottom: 1px solid var(--line); }
+.top .wrap { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 64px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 19px; color: var(--ink); text-decoration: none; }
+.mark { fill: var(--brand); }
+.tick { fill: none; stroke: var(--on-brand); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+nav { display: flex; gap: 24px; font-size: 15px; }
+
+.intro { padding-block: 56px 40px; }
+.reported .intro { padding-block: 28px 24px; }
+.reported .lede, .reported .examples { display: none; }
+h1 { font-size: clamp(30px, 5vw, 44px); letter-spacing: -.025em; max-width: 20ch; }
+.reported h1 { font-size: 20px; letter-spacing: 0; max-width: none; }
+.lede { margin-top: 16px; font-size: 18px; color: var(--soft); max-width: 62ch; }
+form { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; margin-top: 32px; padding: 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.reported form { margin-top: 14px; }
+.field { display: grid; gap: 6px; min-width: 0; }
+.grow { flex: 1 1 320px; }
+label { font-size: 14px; font-weight: 600; }
+input[type=text], input[type=search], select { width: 100%; height: 46px; padding: 0 12px; background: var(--panel); border: 1px solid var(--control); border-radius: 8px; }
+.primary { height: 46px; padding: 0 22px; border: 0; border-radius: 8px; background: var(--brand); color: var(--on-brand); font-weight: 600; }
+.primary:hover { background: var(--brand-hover); }
+.primary:disabled { opacity: .6; cursor: default; }
+.examples { margin-top: 16px; font-size: 15px; color: var(--soft); display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+.examples button { border: 0; background: none; padding: 4px 0; color: var(--brand); text-decoration: underline; text-underline-offset: 3px; }
+.error { margin-top: 16px; padding: 12px 16px; border-radius: 8px; background: var(--block-bg); color: var(--block); }
+#progress { margin-top: 20px; }
+progress { width: 100%; height: 8px; accent-color: var(--brand); }
+#status { margin-top: 6px; color: var(--soft); font-size: 15px; }
+
+#report { padding-bottom: 24px; }
+.repo { display: flex; flex-wrap: wrap; gap: 12px 24px; justify-content: space-between; align-items: start; }
+.repo > div:first-child { flex: 1 1 380px; min-width: 0; }
+.repo h2 { font-size: 28px; overflow-wrap: anywhere; }
+.repo h2 a { color: inherit; text-decoration: none; }
+.repo h2 a:hover { text-decoration: underline; }
+.about { margin-top: 6px; color: var(--soft); max-width: 72ch; overflow-wrap: anywhere; }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.tools button, .more { height: 38px; padding: 0 14px; background: var(--panel); border: 1px solid var(--control); border-radius: 8px; font-size: 14px; }
+.tools button:hover, .more:hover { border-color: var(--brand); color: var(--brand); }
+.facts { display: flex; flex-wrap: wrap; gap: 14px 36px; margin: 20px 0 0; }
+.facts dt { font-size: 13px; color: var(--soft); }
+.facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+.verdict { display: grid; grid-template-columns: 1fr 1fr; margin-top: 24px; border-radius: 12px; overflow: hidden; background: var(--panel); border: 1px solid var(--line); }
+.verdict > div { padding: 28px; min-width: 0; }
+.answer { background: var(--tone-bg); }
+.answer h3 { display: flex; gap: 12px; align-items: center; font-size: 26px; letter-spacing: -.015em; color: var(--tone); }
+.answer h3 svg { flex: none; width: 30px; height: 30px; }
+.answer p { margin-top: 12px; max-width: 52ch; }
+.answer .basis { font-size: 14px; }
+.todo ol, .todo ul { margin: 12px 0 0; padding-left: 22px; display: grid; gap: 8px; }
+.pass { --tone: var(--pass); --tone-bg: var(--pass-bg); }
+.review { --tone: var(--review); --tone-bg: var(--review-bg); }
+.block { --tone: var(--block); --tone-bg: var(--block-bg); }
+.unknown { --tone: var(--unknown); --tone-bg: var(--unknown-bg); }
+
+.section { margin-top: 40px; }
+.checks { list-style: none; margin: 16px 0 0; padding: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+.checks li { display: grid; grid-template-columns: 132px 190px 1fr; gap: 6px 20px; padding: 16px 20px; align-items: baseline; }
+.checks li + li { border-top: 1px solid var(--line); }
+.state { display: inline-flex; align-items: center; gap: 7px; justify-self: start; padding: 2px 10px 2px 7px; border-radius: 99px; font-size: 14px; font-weight: 600; color: var(--tone); background: var(--tone-bg); }
+.state svg { width: 16px; height: 16px; }
+.checks strong { font-weight: 600; }
+.checks span:last-child { overflow-wrap: anywhere; }
+.signals { margin-top: 14px; font-size: 15px; color: var(--soft); }
+
+.filters { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; margin-top: 16px; }
+.scope { display: flex; border: 0; margin: 0; padding: 0; min-width: 0; flex-wrap: wrap; gap: 8px; }
+.scope label { display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 14px; background: var(--panel); border: 1px solid var(--control); border-radius: 8px; cursor: pointer; }
+.scope label:has(:checked) { border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); }
+.scope input { accent-color: var(--brand); margin: 0; }
+.groups { margin-top: 16px; display: grid; gap: 10px; }
+details { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
+summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 14px 18px; cursor: pointer; font-weight: 600; }
+summary::marker { content: ""; }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: ""; width: 8px; height: 8px; border: solid var(--soft); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+details[open] > summary::before { transform: rotate(45deg); }
+.count { margin-left: auto; font-weight: 400; color: var(--soft); font-size: 15px; font-variant-numeric: tabular-nums; }
+.sev { font-size: 13px; font-weight: 600; min-width: 66px; text-align: center; padding: 1px 8px; border-radius: 4px; color: var(--tone); background: var(--tone-bg); }
+.inside { padding: 0 18px 18px; }
+.fix { color: var(--soft); max-width: 75ch; }
+.places { list-style: none; margin: 12px 0 0; padding: 0; }
+.places li { padding: 10px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+code { display: block; margin-top: 4px; font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--soft); white-space: pre-wrap; }
+.scroll { overflow-x: auto; margin-top: 12px; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 16px 10px 0; border-top: 1px solid var(--line); }
+thead th { border-top: 0; font-size: 13px; color: var(--soft); font-weight: 600; }
+.deps { min-width: 720px; }
+.deps td:nth-child(4) { max-width: 180px; }
+.advisory + .advisory { margin-top: 6px; }
+.muted { color: var(--soft); font-size: 14px; }
+.more { margin-top: 8px; }
+.notes { margin: 14px 0 0; padding-left: 20px; color: var(--soft); font-size: 15px; }
+.empty { padding: 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+
+#about, #how { border-top: 1px solid var(--line); padding-block: 40px; }
+.topics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px 36px; margin: 20px 0 0; }
+.topics dt { font-weight: 600; }
+.topics dd { margin: 4px 0 0; color: var(--soft); }
+#how > p { margin-top: 12px; max-width: 75ch; }
+#how h3 { margin-top: 28px; }
+.rules { margin-top: 20px; font-size: 16px; }
+.rules tbody th { width: 280px; font-weight: 600; }
+footer { background: var(--panel); border-top: 1px solid var(--line); padding-block: 24px; font-size: 15px; color: var(--soft); }
+
+@media (max-width: 760px) {
+  .wrap { padding-inline: 16px; }
+  .intro { padding-block: 36px 28px; }
+  .field, .primary { width: 100%; }
+  .verdict { grid-template-columns: 1fr; }
+  .verdict > div { padding: 20px; }
+  .answer h3 { font-size: 22px; }
+  .checks li { grid-template-columns: 1fr auto; padding: 14px 16px; }
+  .checks strong { order: -1; }
+  .checks span:last-child { grid-column: 1 / -1; }
+  .topics { grid-template-columns: 1fr; gap: 16px; }
+  .rules tbody th, .rules tbody td { display: block; width: auto; padding-right: 0; }
+  .rules tbody td { border-top: 0; padding-top: 0; }
+  .rules thead { display: none; }
+}
+@media print {
+  .top nav, .intro, .tools, .filters, #about, #how, footer, .more { display: none !important; }
+  body { background: #fff; }
+  .answer, .state, .sev { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  details, .checks li { break-inside: avoid; }
+}
 </style>
 </head>
 <body>
-<h1>MaitScan</h1>
-<p>Checks a public GitHub repo for risky code, leaked secrets and vulnerable dependencies. No AI. The code is never run.</p>
-<form id="form">
-  <input type="text" id="url" aria-label="GitHub repo URL" placeholder="https://github.com/owner/repo" required>
-  <button id="go">Scan</button>
-</form>
-<p id="status" role="status"></p>
-<div id="out"></div>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./">
+      <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path class="mark" d="M12 1.8 21 5v6.4c0 5.3-3.7 9-9 10.8-5.3-1.8-9-5.5-9-10.8V5z"/><path class="tick" d="m7.8 12 3 3 5.6-6"/></svg>
+      MaitScan
+    </a>
+    <nav aria-label="Main">
+      <a href="#how">How it decides</a>
+      <a href="https://github.com/bvenkata/maitscan" rel="noopener">Source code</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap">
+  <section class="intro">
+    <h1>Should you use this open-source project?</h1>
+    <p class="lede">Check its license, known vulnerabilities, code, secrets and upkeep before you depend on it. You see the evidence behind every result.</p>
+    <form id="form">
+      <div class="field grow">
+        <label for="url">GitHub project</label>
+        <input type="text" id="url" placeholder="https://github.com/owner/repo" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+      </div>
+      <div class="field">
+        <label for="use">How you plan to use it</label>
+        <select id="use"></select>
+      </div>
+      <button id="go" class="primary">Check project</button>
+    </form>
+    <p id="error" class="error" role="alert" hidden></p>
+    <div id="progress" hidden>
+      <progress id="bar" max="1" aria-label="Scan progress"></progress>
+      <p id="status" role="status"></p>
+    </div>
+    <p id="examples" class="examples">Try an example:
+      <button type="button" data-repo="pallets/flask">pallets/flask</button>
+      <button type="button" data-repo="expressjs/express">expressjs/express</button>
+      <button type="button" data-repo="OWASP/NodeGoat">OWASP/NodeGoat</button>
+    </p>
+  </section>
+
+  <article id="report" hidden></article>
+
+  <section id="about" aria-labelledby="about-title">
+    <h2 id="about-title">What gets checked</h2>
+    <dl class="topics">
+      <div><dt>License</dt><dd>Does it allow the way you plan to use it?</dd></div>
+      <div><dt>Known vulnerabilities</dt><dd>Do its dependencies have published security problems?</dd></div>
+      <div><dt>Risky code</dt><dd>Does it run commands, build SQL from text or switch off protections?</dd></div>
+      <div><dt>Leaked secrets</dt><dd>Were passwords or keys left in the code?</dd></div>
+      <div><dt>Maintenance</dt><dd>Is anyone still looking after it?</dd></div>
+      <div><dt>Scan coverage</dt><dd>How much of the project was actually read?</dd></div>
+    </dl>
+  </section>
+
+  <section id="how" aria-labelledby="how-title">
+    <h2 id="how-title">How it decides</h2>
+    <p>There is no AI and no hidden score. Fixed rules give each check a result, and the most serious result sets the answer.</p>
+    <table class="rules">
+      <thead><tr><th scope="col">Answer</th><th scope="col">When you see it</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Not recommended as it stands</th><td>There is no license, the license conflicts with your planned use, or a dependency that ships with the project is malicious or has a critical vulnerability.</td></tr>
+        <tr><th scope="row">Review before you use it</th><td>Something needs a person to look at it, or a check could not be completed. A check that did not run never counts as a pass.</td></tr>
+        <tr><th scope="row">No blockers found</th><td>All six checks passed.</td></tr>
+      </tbody>
+    </table>
+    <p>Problems in tests, docs and developer tools are listed separately and do not change the answer, because they are not usually part of what you would run. Stars and popularity are shown but never counted.</p>
+    <h3>What it cannot tell you</h3>
+    <p>Code is matched against known patterns one line at a time, so expect some false alarms and some missed problems. Deliberately hidden harmful code can get through. License results are general information, not legal advice. If you install a library, your package manager may choose different dependency versions from the ones checked here.</p>
+    <h3>Your privacy</h3>
+    <p>The check runs in your browser, and MaitScan has no server of its own. Your browser contacts GitHub to read the project and <a href="https://osv.dev" rel="noopener">OSV</a>, a public vulnerability database, to look up dependencies. There are no cookies, analytics or accounts.</p>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <p>MaitScan is free, open-source software under the MIT license. It is not affiliated with GitHub. <a href="https://github.com/bvenkata/maitscan/issues" rel="noopener">Report a wrong result</a></p>
+</div></footer>
 <script>
 // src/languages.js
 // Which language a file is written in, decided by its path alone.
@@ -68,6 +289,11 @@ const NOT_SOURCE = new Set(["config", "yaml", "dotenv", "html"]);
 
 const SKIP_PATH = /(^|\/)(node_modules|bower_components|vendor|third_party|dist|build|target|\.git|\.venv|venv|__pycache__|\.tox|Pods|\.gradle|\.terraform)\/|\.min\.js$/;
 
+// Files that support a project without being part of what its users run.
+const SUPPORT_PATH = /(^|\/)(\.github|\.circleci|tests?|__tests__|specs?|testdata|test-data|fixtures?|__mocks__|mocks?|e2e|examples?|samples?|demos?|docs?|benchmarks?)\/|(^|\/)(test_[^/]*|conftest)\.py$|[._-](test|spec)\.[^/.]+$|(^|\/)requirements[-_/](dev|test|tests|docs?|lint|ci)[^/]*\.txt$/i;
+const SUPPORT_CLASS = /(^|\/)\w*[a-z](Test|Tests|IT)\.(java|kt|scala|cs)$/;
+const isSupportFile = path => SUPPORT_PATH.test(path) || SUPPORT_CLASS.test(path);
+
 function languagesOf(path) {
   return Object.keys(LANGUAGES).filter(name => LANGUAGES[name].test(path));
 }
@@ -88,6 +314,7 @@ function isComment(line, languages) {
 // src/rules.js
 // Every rule: id, severity (Critical | High | Medium | Low), title, pattern,
 // languages (from languages.js, or "*" for every file) and a fix.
+// unless (optional) is a second pattern that cancels a match.
 // secret: true means matched lines are never shown in a report.
 // Each rule needs a matching and a non-matching example in test/examples.js.
 const JVM = ["java", "kotlin", "scala"];
@@ -115,9 +342,11 @@ const RULES = [
   { id: "secret-private-key", severity: "Critical", secret: true, languages: "*", title: "Private key in repo",
     pattern: /-----BEGIN ((RSA|EC|DSA|OPENSSH|ENCRYPTED) )?PRIVATE KEY-----/, fix: "Remove it and issue a new key." },
   { id: "secret-url-password", severity: "High", secret: true, languages: "*", title: "Password inside a connection URL",
-    pattern: /\b(postgres(ql)?|mysql|mongodb(\+srv)?|redis|amqps?):\/\/[^\s:@/"'<>${}]+:[^\s@/"'<>${}]{4,}@/i, fix: "Read the connection URL from the environment." },
+    pattern: /\b(postgres(ql)?|mysql|mongodb(\+srv)?|redis|amqps?):\/\/[^\s:@/"'<>${}]+:(?!(password|passwd|pass|pwd|secret|example|changeme|your\w*|x+|\*+)@)[^\s@/"'<>${}]{4,}@/i, fix: "Read the connection URL from the environment." },
   { id: "secret-hardcoded", severity: "Medium", secret: true, languages: "*", title: "Possible hardcoded password or API key",
-    pattern: /(password|passwd|secret|api_?key|token)\w*["']?\s*(:=|=>|[:=])\s*["'](?!--|\$|\{|<|%|var\(|your|example|change|xxx|[a-z]+[.#_-][a-z.#_-]*["'])[^"'\s]{8,}["']/i, fix: "Move it to an environment variable." },
+    pattern: /(password|passwd|secret|api_?key|token)\w*["']?\s*(:=|=>|[:=])\s*["'](?!--|\$|\{|<|%|var\(|your|example|change|xxx|[a-z]+[.#_-][a-z.#_-]*["'])[^"'\s]{8,}["']/i,
+    unless: /[:=>]\s*["'][A-Z][A-Z0-9]*_[A-Z0-9_]*["']/, // The name of an environment variable
+    fix: "Move it to an environment variable." },
   { id: "secret-dotenv", severity: "Medium", secret: true, languages: ["dotenv"], title: "Possible secret in a committed .env file",
     pattern: /^\s*(export\s+)?\w*(PASSWORD|SECRET|TOKEN|API_?KEY)\w*=(?!["']?(\$|<|your|example|change|xxx))[^\s#]{8,}/i, fix: "Remove the file from git and replace the value." },
 
@@ -275,16 +504,16 @@ const RULES = [
 // src/dependencies.js
 // Reads exact dependency versions out of lockfiles and manifests.
 // Version ranges are not guessed at. To add a format, add an entry to PARSERS:
-// [path pattern, OSV ecosystem name, text => [[name, version], ...]]
+// [path pattern, OSV ecosystem name, text => [[name, version, developmentOnly], ...]]
 
 const matches = (text, re) => [...text.matchAll(re)].map(m => [m[1], m[2]]);
 
 function npmLock(text) {
   const lock = JSON.parse(text), out = [];
   for (const [key, v] of Object.entries(lock.packages || {}))
-    if (key.includes("node_modules/") && !v.link) out.push([v.name || key.split("node_modules/").pop(), v.version]);
+    if (key.includes("node_modules/") && !v.link) out.push([v.name || key.split("node_modules/").pop(), v.version, !!(v.dev || v.devOptional)]);
   if (!lock.packages) (function walk(deps) {
-    for (const [name, v] of Object.entries(deps || {})) { out.push([name, v.version]); walk(v.dependencies); }
+    for (const [name, v] of Object.entries(deps || {})) { out.push([name, v.version, !!v.dev]); walk(v.dependencies); }
   })(lock.dependencies);
   return out;
 }
@@ -306,7 +535,7 @@ function yarnLock(text) {
   return out;
 }
 
-// [[package]] tables: Cargo.lock, poetry.lock, uv.lock, pdm.lock
+// [[package]] tables: Cargo.lock, pdm.lock
 function tomlPackages(text, keep = () => true) {
   return text.split(/^\[\[package\]\]\s*$/m).slice(1).filter(keep).map(block => [
     (block.match(/^name = "([^"]+)"/m) || [])[1],
@@ -314,10 +543,39 @@ function tomlPackages(text, keep = () => true) {
   ]);
 }
 
+// uv.lock lists everything together, so follow the project's own runtime
+// dependencies to tell what ships from what only its developers install.
+function uvLock(text) {
+  const local = b => /^source = \{ (virtual|editable|directory)/m.test(b);
+  const packages = text.split(/^\[\[package\]\]\s*$/m).slice(1).map(block => ({
+    name: (block.match(/^name = "([^"]+)"/m) || [])[1],
+    version: (block.match(/^version = "([^"]+)"/m) || [])[1],
+    local: local(block),
+    // Optional extras count as shipped; [package.dev-dependencies] does not.
+    needs: [...block.split(/^\[package\.(?:dev-dependencies|metadata)/m)[0].matchAll(/\{ name = "([^"]+)"/g)].map(m => m[1])
+  }));
+  const shipped = new Set(), queue = packages.filter(p => p.local).map(p => p.name);
+  const known = queue.length > 0;
+  while (queue.length) {
+    const name = queue.pop();
+    if (shipped.has(name)) continue;
+    shipped.add(name);
+    for (const p of packages) if (p.name === name) queue.push(...p.needs);
+  }
+  return packages.filter(p => !p.local).map(p => [p.name, p.version, known ? !shipped.has(p.name) : null]);
+}
+
+function poetryLock(text) {
+  return text.split(/^\[\[package\]\]\s*$/m).slice(1).map(block => {
+    const groups = (block.match(/^(?:groups|category) = (.+)$/m) || [])[1];
+    return [(block.match(/^name = "([^"]+)"/m) || [])[1], (block.match(/^version = "([^"]+)"/m) || [])[1], groups ? !groups.includes('"main"') : null];
+  });
+}
+
 function pipfileLock(text) {
   const lock = JSON.parse(text);
-  return [lock.default, lock.develop].flatMap(group =>
-    Object.entries(group || {}).map(([name, v]) => [name, (v.version || "").replace(/^==/, "")]));
+  return [lock.default, lock.develop].flatMap((group, i) =>
+    Object.entries(group || {}).map(([name, v]) => [name, (v.version || "").replace(/^==/, ""), i === 1]));
 }
 
 function goMod(text) {
@@ -361,7 +619,8 @@ function gemLock(text) {
 
 function composerLock(text) {
   const lock = JSON.parse(text);
-  return [...(lock.packages || []), ...(lock["packages-dev"] || [])].map(p => [p.name, (p.version || "").replace(/^v/, "")]);
+  return [lock.packages, lock["packages-dev"]].flatMap((group, i) =>
+    (group || []).map(p => [p.name, (p.version || "").replace(/^v/, ""), i === 1]));
 }
 
 function nugetProject(text) {
@@ -395,8 +654,9 @@ const PARSERS = [
   [/(^|\/)pnpm-lock\.yaml$/, "npm", t => matches(t, /^ {2}['"]?\/?((?:@[^@/\s]+\/)?[^@/\s'"]+)[@/](\d[^\s('":_]*)/gm)],
   [/(^|\/)requirements([^/]*|\/[^/]+)\.txt$|(^|\/)pyproject\.toml$/, "PyPI",
     t => matches(t, /^\s*(?:[\w-]+\s*=\s*\[\s*)?["']?([A-Za-z0-9_.-]+)(?:\[[^\]]*\])?\s*==\s*([0-9][\w.+!-]*)(?!\.?\*)/gm)],
-  [/(^|\/)(poetry|pdm)\.lock$/, "PyPI", t => tomlPackages(t)],
-  [/(^|\/)uv\.lock$/, "PyPI", t => tomlPackages(t, b => !/^source = \{ (virtual|editable|directory)/m.test(b))],
+  [/(^|\/)poetry\.lock$/, "PyPI", poetryLock],
+  [/(^|\/)pdm\.lock$/, "PyPI", t => tomlPackages(t)],
+  [/(^|\/)uv\.lock$/, "PyPI", uvLock],
   [/(^|\/)Pipfile\.lock$/, "PyPI", pipfileLock],
   [/(^|\/)go\.mod$/, "Go", goMod],
   [/(^|\/)pom\.xml$/, "Maven", pom],
@@ -415,28 +675,65 @@ const PARSERS = [
   [/(^|\/)Package\.resolved$/, "SwiftURL", swiftResolved]
 ];
 
+// Files that declare dependencies, usually as version ranges.
+const MANIFESTS = [
+  [/(^|\/)package\.json$/, "npm"],
+  [/(^|\/)(pyproject\.toml|setup\.(py|cfg)|Pipfile|requirements[^/]*\.txt)$/, "PyPI"],
+  [/(^|\/)(pom\.xml|build\.gradle(\.kts)?|build\.sbt)$/, "Maven"],
+  [/(^|\/)Gemfile$|\.gemspec$/, "RubyGems"],
+  [/(^|\/)composer\.json$/, "Packagist"],
+  [/(^|\/)Cargo\.toml$/, "crates.io"],
+  [/\.(cs|fs|vb)proj$/, "NuGet"],
+  [/(^|\/)pubspec\.yaml$/, "Pub"],
+  [/(^|\/)mix\.exs$/, "Hex"],
+  [/(^|\/)Package\.swift$/, "SwiftURL"]
+];
+
+function manifestEcosystem(path, text) {
+  const found = MANIFESTS.find(([re]) => re.test(path))?.[1];
+  if (found !== "npm") return found;
+  try { return Object.keys(JSON.parse(text).dependencies || {}).length ? found : undefined; } catch { return found; }
+}
+
 const isDependencyFile = path => PARSERS.some(([re]) => re.test(path));
+
+// These list development tools without marking them, so dev is null (not known).
+const MIXED = /(^|\/)(yarn\.lock|pnpm-lock\.yaml|pdm\.lock|gradle\.lockfile|gems\.locked|Gemfile\.lock|Cargo\.lock|packages\.lock\.json|pubspec\.lock|mix\.lock|renv\.lock|Package\.resolved)$/;
 
 function parseDependencies(path, text) {
   const parser = PARSERS.find(([re]) => re.test(path));
   if (!parser) return [];
   return parser[2](text)
     .filter(([name, version]) => name && /^\d/.test(version || "") && !/[*,]|:\/\//.test(version))
-    .map(([name, version]) => ({ name, version, ecosystem: parser[1], path }));
+    .map(([name, version, dev = MIXED.test(path) ? null : false]) => ({ name, version, ecosystem: parser[1], path, dev }));
+}
+
+// src/http.js
+// Runs one request with a time limit that also covers reading the body, and
+// retries when the connection stalls or drops. "read" handles the response.
+async function request(fetcher, url, options, read, { timeout = 10000, attempts = 3 } = {}) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await read(await fetcher(url, { ...options, signal: AbortSignal.timeout(timeout) }));
+    } catch (err) {
+      const connection = err instanceof TypeError || err.name === "TimeoutError" || err.name === "AbortError";
+      if (!connection || attempt === attempts) throw err.name === "TimeoutError" ? new Error(`No answer from ${new URL(url).host}. Try again.`) : err;
+    }
+  }
 }
 
 // src/osv.js
 // Looks up known vulnerabilities at https://osv.dev.
+
 const OSV = "https://api.osv.dev/v1";
 const MAX_DETAILS = 300;
 const LEVEL = { CRITICAL: "Critical", HIGH: "High", MODERATE: "Medium", MEDIUM: "Medium", LOW: "Low" };
 const WEIGHT = ["Low", "Medium", "High", "Critical"];
 
-async function osvJson(fetcher, url, body) {
-  const r = await fetcher(url, body && { method: "POST", body: JSON.stringify(body) });
+const osvJson = (fetcher, url, body) => request(fetcher, url, body && { method: "POST", body: JSON.stringify(body) }, async r => {
   if (!r.ok) throw new Error("OSV returned status " + r.status);
   return r.json();
-}
+}, { timeout: 20000, attempts: 2 });
 
 async function eachLimit(items, limit, work) {
   let next = 0;
@@ -446,7 +743,9 @@ async function eachLimit(items, limit, work) {
 }
 
 async function checkDependencies(deps, fetcher = fetch) {
-  const unique = [...new Map(deps.map(d => [[d.ecosystem, d.name, d.version].join("|"), d])).values()];
+  // Later entries win, so a dependency used by the project itself beats a development-only copy.
+  const ordered = [...deps].sort((a, b) => b.dev - a.dev);
+  const unique = [...new Map(ordered.map(d => [[d.ecosystem, d.name, d.version].join("|"), d])).values()];
   const ids = new Map(unique.map(d => [d, new Set()]));
 
   for (let i = 0; i < unique.length; i += 500) {
@@ -470,14 +769,23 @@ async function checkDependencies(deps, fetcher = fetch) {
   const all = [...new Set([...ids.values()].flatMap(s => [...s]))];
   const details = new Map();
   await eachLimit(all.slice(0, MAX_DETAILS), 8, async id => {
-    try { details.set(id, await osvJson(fetcher, `${OSV}/vulns/${encodeURIComponent(id)}`)); } catch { /* counted below */ }
+    try { details.set(id, { ...await osvJson(fetcher, `${OSV}/vulns/${encodeURIComponent(id)}`), id }); } catch { /* counted below */ }
   });
 
   const findings = [];
   for (const [dep, set] of ids) {
     if (!set.size) continue;
     const found = [...set].map(id => details.get(id)).filter(Boolean);
-    const levels = found.map(v => LEVEL[v.database_specific?.severity]).filter(Boolean);
+    // MAL- advisories mark packages published to do harm.
+    const level = v => v.id.startsWith("MAL-") ? "Critical" : LEVEL[v.database_specific?.severity];
+    const levels = [...set].map(id => level(details.get(id) || { id })).filter(Boolean);
+    // The same issue is often listed by several databases; keep one entry for each.
+    const advisories = [];
+    for (const id of set) {
+      const v = details.get(id) || { id };
+      const names = [id, ...(v.aliases || [])];
+      if (!advisories.some(a => a.names.some(n => names.includes(n)))) advisories.push({ id, summary: v.summary || "", severity: level(v), names });
+    }
     // With no published rating, assume High so it is not overlooked.
     const severity = levels.sort((a, b) => WEIGHT.indexOf(b) - WEIGHT.indexOf(a))[0] || "High";
     const fixed = new Set(found.flatMap(v => v.affected || [])
@@ -485,6 +793,8 @@ async function checkDependencies(deps, fetcher = fetch) {
       .flatMap(a => a.ranges || []).filter(r => r.type !== "GIT").flatMap(r => r.events).map(e => e.fixed).filter(Boolean));
     findings.push({
       rule: "vulnerable-dependency", severity, title: `Known vulnerability: ${dep.name} ${dep.version}`, path: dep.path,
+      package: dep.name, version: dep.version, ecosystem: dep.ecosystem, dev: dep.dev, fixed: [...fixed],
+      advisories: advisories.map(({ id, summary, severity }) => ({ id, summary, severity })),
       code: [...set].join(", "),
       fix: fixed.size ? `Upgrade. Fixes were released in: ${[...fixed].slice(0, 8).join(", ")}${fixed.size > 8 ? ", …" : ""}` : "No fixed version is listed. Consider a replacement."
     });
@@ -506,7 +816,7 @@ function scanText(path, text, { allowIgnore = false } = {}) {
   text.split(/\r?\n/).forEach((line, i) => {
     if (line.length > MAX_LINE) { longLines++; return; }
     const comment = isComment(line, languages);
-    const hits = rules.filter(r => (r.secret || !comment) && r.pattern.test(line));
+    const hits = rules.filter(r => (r.secret || !comment) && r.pattern.test(line) && !r.unless?.test(line));
     if (!hits.length) return;
     // A secret on the line hides the line for every rule that matched it.
     const hide = hits.some(r => r.secret);
@@ -519,6 +829,17 @@ function scanText(path, text, { allowIgnore = false } = {}) {
   return { findings, longLines };
 }
 
+// Good-practice files. Shown for information; they do not affect the verdict.
+function signalsOf(files) {
+  const any = re => files.some(f => re.test(f.path));
+  return {
+    "security policy": any(/^(\.github\/|docs\/)?SECURITY(\.\w+)?$/i),
+    "automated tests": any(/(^|\/)(tests?|__tests__|specs?)\/|[._-](test|spec)\.\w+$|(^|\/)test_[^/]*\.py$|Test\.(java|kt|cs)$/),
+    "CI pipeline": any(/^(\.github\/workflows\/.+\.ya?ml|\.gitlab-ci\.yml|\.circleci\/config\.yml|\.travis\.yml|Jenkinsfile|azure-pipelines\.yml)$/),
+    "contributor guide": any(/^(\.github\/|docs\/)?CONTRIBUTING(\.\w+)?$/i)
+  };
+}
+
 /**
  * Scans a source: { name, list(): [{ path, size }], read(path): text, notes?, info? }.
  * complete is false when something that should have been checked was not.
@@ -526,30 +847,34 @@ function scanText(path, text, { allowIgnore = false } = {}) {
 async function scan(source, { maxFiles = Infinity, offline = false, allowIgnore = false, exclude = [], fetcher = fetch, onProgress = () => {} } = {}) {
   onProgress("Reading file list…");
   const listed = await source.list();
+  const thirdParty = listed.filter(f => SKIP_PATH.test(f.path)).length;
   const eligible = listed.filter(f => !SKIP_PATH.test(f.path)
     && !exclude.some(e => f.path === e || f.path.startsWith(e.replace(/\/*$/, "/")))
-    && (languagesOf(f.path).length || isDependencyFile(f.path)));
-  // Dependency files and code first, so the file limit drops the least useful ones.
-  const rank = f => isDependencyFile(f.path) ? 0 : isSource(f.path) ? 1 : 2;
+    && (languagesOf(f.path).length || isDependencyFile(f.path) || manifestEcosystem(f.path)));
+  // Dependency files, then the project's own code first, so the file limit drops the least useful ones.
+  const rank = f => isDependencyFile(f.path) || manifestEcosystem(f.path) ? 0 : (isSource(f.path) ? 1 : 2) + (isSupportFile(f.path) ? 2 : 0);
   const sized = eligible.filter(f => f.size <= (isDependencyFile(f.path) ? MAX_DEPENDENCY_SIZE : MAX_SOURCE_SIZE))
     .sort((a, b) => rank(a) - rank(b) || (a.path < b.path ? -1 : 1));
   const files = sized.slice(0, maxFiles);
 
   const findings = [], deps = [], notes = [...(source.notes || [])], languages = {};
   let complete = !notes.length, filesScanned = 0, longLineFiles = 0;
-  const unread = [], unparsed = [];
+  const unread = [], unparsed = [], manifests = [], project = path => !isSupportFile(path);
+  let longLineProject = 0;
   await eachLimit(files, 8, async f => {
     let text;
     try { text = await source.read(f.path); } catch { unread.push(f.path); return; }
     const result = scanText(f.path, text, { allowIgnore });
     findings.push(...result.findings);
-    if (result.longLines) longLineFiles++;
+    if (result.longLines) { longLineFiles++; if (project(f.path) && isSource(f.path)) longLineProject++; }
+    const ecosystem = project(f.path) && manifestEcosystem(f.path, text);
+    if (ecosystem) manifests.push({ path: f.path, ecosystem });
     if (isDependencyFile(f.path)) {
-      try { deps.push(...parseDependencies(f.path, text)); } catch { unparsed.push(f.path); }
+      try { deps.push(...parseDependencies(f.path, text).map(d => ({ ...d, dev: !project(f.path) || d.dev }))); } catch { unparsed.push(f.path); }
     }
     for (const l of languagesOf(f.path)) languages[l] = (languages[l] || 0) + 1;
     filesScanned++;
-    if (filesScanned % 10 === 0) onProgress(`Scanning files… ${filesScanned} of ${files.length}`);
+    if (filesScanned % 10 === 0) onProgress(`Scanning files… ${filesScanned} of ${files.length}`, filesScanned / files.length);
   });
 
   const problem = text => { notes.push(text); complete = false; };
@@ -558,59 +883,205 @@ async function scan(source, { maxFiles = Infinity, offline = false, allowIgnore 
   if (eligible.length > files.length) problem(`${eligible.length - files.length} file(s) skipped because of size or the file limit.`);
   if (longLineFiles) notes.push(`${longLineFiles} file(s) have lines over ${MAX_LINE} characters. Those lines were not checked.`);
 
-  let dependenciesChecked = 0;
+  let dependenciesChecked = 0, status = deps.length ? "checked" : "none";
   if (!deps.length) notes.push("No exact dependency versions found, so no dependencies were checked.");
-  else if (offline) notes.push("Offline: dependencies were not checked.");
+  else if (offline) { notes.push("Offline: dependencies were not checked."); status = "skipped"; }
   else {
-    onProgress("Checking dependencies…");
+    onProgress("Checking dependencies…", 1);
     try {
       const result = await checkDependencies(deps, fetcher);
       findings.push(...result.findings);
       dependenciesChecked = result.checked;
       if (result.missingDetails) notes.push(`Details are missing for ${result.missingDetails} advisories, so some severities are assumed to be High.`);
-    } catch { problem("The dependency check failed, so dependencies are not fully checked."); }
+    } catch { status = "failed"; problem("The dependency check failed, so dependencies are not fully checked."); }
   }
+
+  // "other" covers tests, docs, examples, tooling and development-only dependencies.
+  for (const f of findings) f.context = f.dev || (f.dev === undefined && !project(f.path)) ? "other" : "project";
+  // A manifest is covered by exact versions in its own folder or a parent folder.
+  const folder = path => path.slice(0, path.lastIndexOf("/") + 1);
+  const unpinned = manifests.filter(m => !deps.some(d => d.ecosystem === m.ecosystem && folder(m.path).startsWith(folder(d.path)))).map(m => m.path);
+  const read = new Set(files.map(f => f.path).filter(p => !unread.includes(p)));
+  const coverage = {
+    eligible: eligible.length, scanned: filesScanned, thirdParty, truncated: !!source.truncated, longLineFiles: longLineProject,
+    missedProject: eligible.filter(f => project(f.path) && !read.has(f.path)).length + unparsed.filter(project).length
+  };
 
   findings.sort((a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity)
     || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0) || (a.line || 0) - (b.line || 0));
-  return { name: source.name, info: source.info, findings, notes, complete, filesScanned, dependenciesChecked, languages };
+  return { name: source.name, info: source.info, findings, notes, complete, filesScanned, dependenciesChecked, languages, coverage,
+    dependencies: { status, unpinned }, signals: signalsOf(listed) };
+}
+
+// src/assess.js
+// Turns scan results into an answer to "can I use this project?".
+// The rules are fixed and explained on the page; there is no hidden score.
+// Each check is pass, review, block or unknown (could not be checked).
+// Overall: any block wins, then any review or unknown, otherwise clear.
+
+const USES = {
+  closed: "In a closed-source product I distribute",
+  hosted: "In a hosted service or website",
+  internal: "Inside my organization only",
+  open: "In an open-source project"
+};
+
+const LICENSE_KINDS = [
+  ["permissive", /^(MIT(-0)?|Apache-2\.0|BSD-[\w-]+|0BSD|ISC|Zlib|Unlicense|CC0-1\.0|BSL-1\.0|PostgreSQL|NCSA|WTFPL|Python-2\.0|PSF-2\.0|BlueOak-1\.0\.0|UPL-1\.0|MulanPSL-2\.0)$/],
+  ["network", /^(AGPL-|OSL-|EUPL-)/],
+  ["weak", /^(LGPL-|MPL-|EPL-|CDDL-|MS-RL)/],
+  ["strong", /^GPL-/],
+  ["restricted", /^(BUSL-|SSPL-|Elastic-|PolyForm-|CC-BY-NC)/]
+];
+
+function licenseCheck(info, use) {
+  const id = info.license;
+  const make = (status, summary, action) => ({ id: "license", label: "License", status, summary, action });
+  if (!id) return make("block", "No license was detected. Without one, you generally have no right to use, copy or change the code.", "Look for license terms in the repo, or ask the owner to add a license.");
+  if (id === "NOASSERTION") return make("review", "There is a license file, but GitHub could not match it to a standard license.", "Read the license file and confirm it allows your use.");
+  const kind = LICENSE_KINDS.find(([, re]) => re.test(id))?.[0];
+  if (kind === "permissive") return make("pass", `${id} is a permissive license that generally allows this use. Follow its terms, such as keeping the copyright notice where required.`);
+  if (kind === "restricted") return make("review", `${id} limits some uses and is not a standard open-source license.`, `Confirm that ${id} allows your use, especially commercial use.`);
+  if (kind === "weak") return use === "closed"
+    ? make("review", `${id} generally allows this, but changes to the licensed code must be shared, and other conditions can apply.`, `Check the ${id} conditions for how you link to, change and distribute the code.`)
+    : make("pass", `${id} generally allows this use. If you distribute changed versions of its code, you must share those changes.`);
+  if (kind === "strong") return {
+    closed: () => make("block", `${id} generally requires a product that includes this code to be released under the same license.`, "Choose an alternative, ask the owner for a commercial license, or get legal advice."),
+    hosted: () => make("review", `${id} is generally not triggered by hosting alone, but it is by sending the code to users, such as in browser scripts or apps.`, `Confirm that no ${id} code is sent to your users.`),
+    internal: () => make("pass", `${id} generally allows internal use. Its sharing terms apply if you distribute the code outside your organization.`),
+    open: () => make("review", `${id} generally requires your combined project to use a compatible license.`, `Check that your project's license is compatible with ${id}.`)
+  }[use]();
+  if (kind === "network") return use === "closed" || use === "hosted"
+    ? make("block", `${id} generally requires sharing your source code, even when users only reach the software over a network.`, "Choose an alternative, ask the owner for a commercial license, or get legal advice.")
+    : make("review", `${id} has sharing terms that can apply even to network use.`, `Check the ${id} terms against your plans.`);
+  return make("review", `${id} is not a license this tool knows.`, `Read ${id} and confirm it allows your use.`);
+}
+
+const plural = (n, one, many = one + "s") => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+
+function maintenanceCheck(info, now) {
+  const make = (status, summary, action) => ({ id: "maintenance", label: "Maintenance", status, summary, action });
+  if (info.archived) return make("review", "The owner has archived this repo, so no fixes should be expected.", "Look for a maintained fork or alternative, or plan to maintain it yourself.");
+  if (!info.commitDate) return make("unknown", "The date of the last commit is not available.", "Check the commit history on GitHub.");
+  const days = Math.max(0, Math.floor((now - new Date(info.commitDate)) / 86400000));
+  const ago = days === 0 ? "today" : days < 60 ? `${plural(days, "day")} ago` : days < 730 ? `${Math.floor(days / 30.4)} months ago` : `${Math.floor(days / 365)} years ago`;
+  return days > 365
+    ? make("review", `The last commit was ${ago}. It may be finished, or it may be abandoned.`, "Check open issues to see whether anyone still responds.")
+    : make("pass", `The last commit was ${ago}.`);
+}
+
+function dependencyCheck(result) {
+  const make = (status, summary, action) => ({ id: "dependencies", label: "Known vulnerabilities", status, summary, action });
+  const all = result.findings.filter(f => f.rule === "vulnerable-dependency");
+  const main = all.filter(f => f.context === "project");
+  const other = all.length > main.length ? ` ${plural(all.length - main.length, "more affects", "more affect")} only development, tests or tooling.` : "";
+  // Block only when the dependency is known to ship, or was published to do harm.
+  const harmful = main.find(f => f.advisories.some(a => a.id.startsWith("MAL-")));
+  const critical = main.filter(f => f.severity === "Critical" && f.dev === false).length;
+  const unsure = main.some(f => f.dev === null) ? " The lockfile does not say which of these only developers install." : "";
+  const high = main.filter(f => f.severity === "High" || f.severity === "Critical").length;
+  const { dependencies } = result;
+  if (harmful) return make("block", `It depends on ${harmful.package} ${harmful.version}, a version reported as malicious.${main.length > 1 ? ` ${plural(main.length - 1, "other dependency has", "other dependencies have")} known vulnerabilities.` : ""}${other}`, `Do not install this project until ${harmful.package} is updated or removed.`);
+  if (critical) return make("block", `${plural(critical, "dependency has a critical vulnerability", "dependencies have critical vulnerabilities")}, out of ${plural(main.length, "affected dependency", "affected dependencies")}.${other}`, "Update the affected dependencies, or confirm that the vulnerable parts are never used.");
+  if (main.length) return make("review", `${plural(main.length, "dependency has", "dependencies have")} known vulnerabilities, ${high} rated high or critical.${unsure}${other}`, "Update the affected dependencies, or confirm that the vulnerable parts are never used.");
+  if (dependencies.status !== "checked" && dependencies.status !== "none") return make("unknown", dependencies.status === "failed" ? "The vulnerability lookup did not finish." : "Dependencies were not looked up.", "Run the scan again to check dependencies.");
+  if (dependencies.unpinned.length) return make("unknown", `${dependencies.unpinned[0]}${dependencies.unpinned.length > 1 ? ` and ${plural(dependencies.unpinned.length - 1, "other file")}` : ""} may list dependencies without exact versions, so those could not be checked.${other}`, "Install the project in a test folder and run your package manager's audit command.");
+  if (dependencies.status === "none") return make("pass", "No dependency files were found.");
+  return make("pass", `No known vulnerabilities in the project's own dependencies (${plural(result.dependenciesChecked, "version")} checked in total).${other}`);
+}
+
+function findingCheck(result, id, label, wanted, words, action) {
+  const all = result.findings.filter(f => f.rule !== "vulnerable-dependency" && f.rule.startsWith("secret-") === wanted);
+  const main = all.filter(f => f.context === "project");
+  const serious = main.filter(f => f.severity === "Critical" || f.severity === "High" || wanted).length;
+  const other = all.length > main.length ? ` ${all.length - main.length} more in tests, docs or tooling.` : "";
+  return serious
+    ? { id, label, status: "review", summary: `${plural(serious, ...words)} in the project's own code.${other}`, action }
+    : { id, label, status: "pass", summary: `${main.length ? `Nothing rated high. ${plural(main.length, "lower-rated match", "lower-rated matches")} to be aware of.` : "Nothing matched in the project's own code."}${other}` };
+}
+
+function coverageCheck({ coverage }) {
+  const make = (status, summary, action) => ({ id: "coverage", label: "Scan coverage", status, summary, action });
+  const skipped = coverage.thirdParty ? ` ${plural(coverage.thirdParty, "file")} in third-party or build folders not checked.` : "";
+  const read = `${plural(coverage.scanned, "file")} read out of ${coverage.eligible.toLocaleString("en-US")} that could be checked.${skipped}`;
+  if (!coverage.scanned) return make("unknown", "No files could be checked.", "Review the code yourself.");
+  if (coverage.truncated || coverage.missedProject) return make("unknown", `${read} Part of the project's own code was missed.`, "Clone the repo and run the MaitScan command-line tool, which has no file limit.");
+  if (coverage.longLineFiles) return make("unknown", `${read} ${plural(coverage.longLineFiles, "project file has", "project files have")} very long lines that were not checked.`, "Look at the files with very long lines, which are often minified or generated.");
+  return make("pass", read);
+}
+
+function assess(result, use = "closed", now = Date.now()) {
+  const checks = [
+    licenseCheck(result.info, use),
+    dependencyCheck(result),
+    findingCheck(result, "code", "Risky code", false, ["high-rated pattern", "high-rated patterns"], "Open the high-rated code findings and check whether outside input can reach them."),
+    findingCheck(result, "secrets", "Leaked secrets", true, ["possible secret", "possible secrets"], "Check whether the possible secrets are real. If so, tell the owner privately and never rely on them."),
+    maintenanceCheck(result.info, now),
+    coverageCheck(result)
+  ];
+  const has = s => checks.some(c => c.status === s);
+  const verdict = has("block") ? "block" : has("review") || has("unknown") ? "review" : "clear";
+  const title = { block: "Not recommended as it stands", review: "Review before you use it", clear: "No blockers found" }[verdict];
+  const names = s => checks.filter(c => c.status === s).map(c => c.label.toLowerCase());
+  const list = items => items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items.at(-1)}` : items[0];
+  const open = [...names("review"), ...names("unknown")];
+  const reason = verdict === "block" ? `Resolve this first: ${list(names("block"))}.`
+    : verdict === "review" ? `Nothing here rules it out, but these need a closer look: ${list(open)}.`
+    : "All six checks passed. This is a good starting point, not proof that the project is safe.";
+  return { use, verdict, title, reason, checks, actions: checks.filter(c => c.action).sort((a, b) => (b.status === "block") - (a.status === "block")).map(c => c.action) };
 }
 
 // src/github.js
+
 function parseGitHubUrl(value) {
   const m = value.trim().match(/^(?:https?:\/\/)?(?:(?:www\.)?github\.com\/|api\.github\.com\/repos\/)([\w.-]+)\/([\w.-]+?)(?:\.git)?(?:\/tree\/([^?#]+?))?\/?(?:[?#].*)?$/i);
   return m && { owner: m[1], repo: m[2], ref: m[3] && decodeURIComponent(m[3]) };
 }
 
-async function githubJson(fetcher, url, token) {
-  const r = await fetcher(url, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined);
+const githubJson = (fetcher, url, token) => request(fetcher, url, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined, async r => {
   if (r.status === 401) throw new Error("GitHub rejected the token.");
-  if (r.status === 403 || r.status === 429) throw new Error("GitHub refused the request, most likely its rate limit (60 requests an hour without a token). Try again later.");
+  if (r.status === 403 || r.status === 429) {
+    const reset = r.headers?.get("x-ratelimit-remaining") === "0" && Number(r.headers.get("x-ratelimit-reset"));
+    throw new Error("GitHub's hourly request limit has most likely been reached. " + (reset
+      ? `Try again after ${new Date(reset * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.` : "Try again later."));
+  }
   if (r.status === 404) throw new Error("Repo or branch not found, or the repo is private.");
   if (!r.ok) throw new Error("GitHub returned status " + r.status);
   return r.json();
-}
+});
 
-// Reads a public repo. The token is only sent to api.github.com.
+// Reads a public repo at one fixed commit. The token is only sent to api.github.com.
 function githubSource({ owner, repo, ref }, { token, fetcher = fetch } = {}) {
-  const api = `https://api.github.com/repos/${owner}/${repo}`;
   const source = {
     name: `${owner}/${repo}`, notes: [],
     async list() {
-      const info = await githubJson(fetcher, api, token);
+      const info = await githubJson(fetcher, `https://api.github.com/repos/${owner}/${repo}`, token);
+      // A renamed or transferred repo answers under its new name.
       source.name = info.full_name;
-      source.info = { description: info.description, language: info.language, stars: info.stargazers_count, license: info.license?.spdx_id, url: info.html_url };
-      ref = ref || info.default_branch;
-      const tree = await githubJson(fetcher, `${api}/git/trees/${encodeURIComponent(ref)}?recursive=1`, token);
-      if (tree.truncated) source.notes.push("GitHub truncated the file list, so part of the repo was not seen.");
+      const api = `https://api.github.com/repos/${info.full_name}`;
+      const branch = ref || info.default_branch;
+      const [commit, release] = await Promise.all([
+        githubJson(fetcher, `${api}/commits/${encodeURIComponent(branch)}`, token),
+        githubJson(fetcher, `${api}/releases/latest`, token).catch(() => null)
+      ]);
+      source.info = {
+        description: info.description, language: info.language, stars: info.stargazers_count, forks: info.forks_count,
+        license: info.license?.spdx_id, url: `https://github.com/${info.full_name}`, archived: !!info.archived,
+        movedFrom: info.full_name.toLowerCase() === `${owner}/${repo}`.toLowerCase() ? undefined : `${owner}/${repo}`,
+        branch, commit: commit.sha, commitDate: commit.commit?.committer?.date,
+        release: release && { name: release.tag_name, date: release.published_at }
+      };
+      const tree = await githubJson(fetcher, `${api}/git/trees/${commit.sha}?recursive=1`, token);
+      if (tree.truncated) { source.truncated = true; source.notes.push("GitHub truncated the file list, so part of the repo was not seen."); }
       // Mode 120000 is a symbolic link.
       return tree.tree.filter(f => f.type === "blob" && f.mode !== "120000").map(f => ({ path: f.path, size: f.size }));
     },
     async read(path) {
-      const encode = s => s.split("/").map(encodeURIComponent).join("/");
-      const r = await fetcher(`https://raw.githubusercontent.com/${owner}/${repo}/${encode(ref)}/${encode(path)}`);
-      if (!r.ok) throw new Error("Status " + r.status);
-      return r.text();
+      const encoded = path.split("/").map(encodeURIComponent).join("/");
+      return request(fetcher, `https://raw.githubusercontent.com/${source.name}/${source.info.commit}/${encoded}`, undefined, async r => {
+        if (!r.ok) throw new Error("Status " + r.status);
+        return r.text();
+      });
     }
   };
   return source;
@@ -653,94 +1124,247 @@ function toSarif(result) {
 
 // web/app.js
 
-const MAX_FILES = 400, MAX_SHOWN = 300;
+const MAX_FILES = 600, MAX_PLACES = 25;
+const STATES = { pass: "OK", review: "Review", block: "Blocker", unknown: "Not checked" };
+const TONES = { Critical: "block", High: "block", Medium: "review", Low: "unknown" };
+const ICONS = {
+  pass: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.3 14.2-4-4 1.5-1.5 2.5 2.5 5.2-5.2 1.5 1.5z",
+  review: "M12 2 1 21h22zm-1.1 7h2.2v6h-2.2zm0 7.3h2.2v2.2h-2.2z",
+  block: "M8 2h8l6 6v8l-6 6H8l-6-6V8zm2.9 4.5v7.5h2.2V6.5zm0 9v2.2h2.2v-2.2z",
+  unknown: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM7 10.9h10v2.2H7z"
+};
 const $ = id => document.getElementById(id);
+let current = null;
 
 // Repo content is untrusted, so it is only ever inserted as text.
-function el(tag, text, cls) {
+function h(tag, attributes, ...children) {
   const node = document.createElement(tag);
-  if (text) node.textContent = text;
-  if (cls) node.className = cls;
+  for (const [key, value] of Object.entries(attributes || {})) {
+    if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (value === true) node.setAttribute(key, "");
+    else if (value !== false && value != null) node.setAttribute(key, value);
+  }
+  node.append(...children.flat(Infinity).filter(c => c != null && c !== false));
   return node;
 }
 
-function download(name, data) {
-  const link = el("a");
-  link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  path.setAttribute("fill", "currentColor");
+  path.setAttribute("fill-rule", "evenodd");
+  path.setAttribute("d", ICONS[name]);
+  svg.append(path);
+  return svg;
 }
 
-function render(result) {
-  const { info, findings, notes } = result, out = $("out");
-  const count = s => findings.filter(f => f.severity === s).length;
-  out.append(el("h2", result.name));
-  if (info.description) out.append(el("p", info.description));
-  out.append(el("p", `${info.language || "Unknown language"} · ${info.stars} stars · License: ${info.license || "none detected"}`));
-  out.append(el("h3", findings.length ? `${findings.length} findings to review` : "No issues matched these checks"));
-  out.append(el("p", `${result.filesScanned} files and ${result.dependenciesChecked} dependencies checked on ${new Date().toLocaleDateString()}. This does not prove the repo is secure, and some findings may be false alarms.`));
-  notes.forEach(n => out.append(el("p", "⚠ " + n)));
+// Every address starts with a fixed, trusted host.
+const link = (href, ...children) => h("a", { href, target: "_blank", rel: "noopener noreferrer" }, ...children);
+const count = (n, one, many = one + "s") => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+const day = iso => new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+const fileUrl = (info, path, line) => `${info.url}/blob/${info.commit}/${path.split("/").map(encodeURIComponent).join("/")}${line ? `#L${line}` : ""}`;
 
-  const bar = el("div", "", "bar"), list = el("div"), shown = new Set(SEVERITIES);
-  const filter = el("input");
-  filter.type = "text";
-  filter.placeholder = "Filter by file or issue";
-  filter.setAttribute("aria-label", filter.placeholder);
-  filter.addEventListener("input", draw);
-  for (const s of SEVERITIES) {
-    const label = el("label"), box = el("input");
-    box.type = "checkbox";
-    box.checked = true;
-    box.addEventListener("change", () => { box.checked ? shown.add(s) : shown.delete(s); draw(); });
-    label.append(box, ` ${s} (${count(s)})`);
-    bar.append(label);
-  }
-  bar.append(filter);
-  const file = result.name.replace("/", "-");
-  for (const [text, name, make] of [["Save JSON", `${file}.json`, () => result], ["Save SARIF", `${file}.sarif`, () => toSarif(result)]]) {
-    const button = el("button", text);
-    button.addEventListener("click", () => download(name, make()));
-    bar.append(button);
-  }
-  if (findings.length) out.append(bar);
-  out.append(list);
+function download(name, data) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+  h("a", { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function copy(button, text) {
+  const label = button.textContent;
+  try { await navigator.clipboard.writeText(text); button.textContent = "Copied"; } catch { button.textContent = "Could not copy"; }
+  setTimeout(() => { button.textContent = label; }, 1800);
+}
+
+function shareUrl() {
+  const p = new URLSearchParams({ repo: current.result.name, use: $("use").value });
+  if (current.target.ref) p.set("ref", current.target.ref);
+  return location.href.split("#")[0] + "#" + p;
+}
+
+function summaryText() {
+  const { result } = current, a = assess(result, $("use").value);
+  const plain = s => s.replace(/[\\`*_[\]<>|]/g, "\\$&");
+  return [`## ${plain(result.name)}: ${a.title}`, "", plain(a.reason), "", `Planned use: ${USES[a.use]}`, `Commit checked: ${result.info.commit}`, "",
+    ...a.checks.map(c => `- **${c.label} (${STATES[c.status]}):** ${plain(c.summary)}`), "",
+    `Checked with MaitScan on ${day(current.time)}. An automated check is not proof that a project is safe.`].join("\n");
+}
+
+function header({ info, name }) {
+  const fact = (term, ...value) => h("div", null, h("dt", null, term), h("dd", null, ...value));
+  const button = (label, onclick) => h("button", { type: "button", onclick }, label);
+  const file = name.replace("/", "-");
+  return [
+    h("div", { class: "repo" },
+      h("div", null,
+        h("h2", { id: "report-title", tabindex: "-1" }, link(info.url, name)),
+        info.description && h("p", { class: "about" }, info.description),
+        info.movedFrom && h("p", { class: "about" }, `This project moved here from ${info.movedFrom}.`)),
+      h("div", { class: "tools" },
+        button("Copy link", e => copy(e.currentTarget, shareUrl())),
+        button("Copy summary", e => copy(e.currentTarget, summaryText())),
+        button("Print or save PDF", () => print()),
+        button("JSON", () => download(`${file}.json`, { ...current.result, assessment: assess(current.result, $("use").value) })),
+        button("SARIF", () => download(`${file}.sarif`, toSarif(current.result))))),
+    h("dl", { class: "facts" },
+      fact("License", !info.license ? "None detected" : info.license === "NOASSERTION" ? "Not recognized" : info.license),
+      fact("Last commit", info.commitDate ? day(info.commitDate) : "Unknown"),
+      fact("Latest release", info.release ? `${info.release.name}${info.release.date ? `, ${day(info.release.date)}` : ""}` : "None published"),
+      fact("Main language", info.language || "Unknown"),
+      fact("Stars", info.stars.toLocaleString("en-US")),
+      fact("Commit checked", link(`${info.url}/tree/${info.commit}`, info.commit.slice(0, 7))))
+  ];
+}
+
+function decision() {
+  const { result, time } = current, a = assess(result, $("use").value);
+  const tone = a.verdict === "clear" ? "pass" : a.verdict;
+  const signals = Object.entries(result.signals);
+  const names = wanted => signals.filter(([, found]) => found === wanted).map(([name]) => name).join(", ");
+  return [
+    h("div", { class: "verdict" },
+      h("div", { class: `answer ${tone}` },
+        h("h3", null, icon(tone), a.title),
+        h("p", null, a.reason),
+        h("p", { class: "basis" }, `For use ${USES[a.use][0].toLowerCase()}${USES[a.use].slice(1)}. Checked ${new Date(time).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}.`)),
+      h("div", { class: "todo" },
+        h("h3", null, "Before you use it"),
+        a.actions.length ? h("ol", null, a.actions.map(t => h("li", null, t)))
+          : h("ul", null, h("li", null, "Pin the exact version you reviewed."), h("li", null, "Check again before each upgrade.")))),
+    h("section", { class: "section" },
+      h("h2", null, "The six checks"),
+      h("ul", { class: "checks" }, a.checks.map(c => h("li", null,
+        h("span", { class: `state ${c.status}` }, icon(c.status), STATES[c.status]), h("strong", null, c.label), h("span", null, c.summary)))),
+      h("p", { class: "signals" }, `Good practices found: ${names(true) || "none"}.${names(false) ? ` Not found: ${names(false)}.` : ""} These do not affect the answer.`))
+  ];
+}
+
+const severityTag = s => h("span", { class: `sev ${TONES[s]}` }, s);
+
+function dependencyTable(findings) {
+  return h("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": "Vulnerable dependencies" }, h("table", { class: "deps" },
+    h("thead", null, h("tr", null, ["Severity", "Package", "Version", "Fixed in", "Advisories"].map(t => h("th", { scope: "col" }, t)))),
+    h("tbody", null, findings.map(f => h("tr", null,
+      h("td", null, severityTag(f.severity)),
+      h("td", null, f.package, h("div", { class: "muted" }, link(fileUrl(current.result.info, f.path), f.path))),
+      h("td", null, f.version),
+      h("td", null, f.fixed.length ? f.fixed.slice(0, 4).join(", ") + (f.fixed.length > 4 ? ", …" : "") : "None listed"),
+      h("td", null, f.advisories.slice(0, 4).map(v => h("div", { class: "advisory" },
+        link(`https://osv.dev/vulnerability/${encodeURIComponent(v.id)}`, v.id), v.summary && h("div", { class: "muted" }, v.summary))),
+        f.advisories.length > 4 && h("div", { class: "muted" }, `and ${f.advisories.length - 4} more`)))))));
+}
+
+function placeList(findings) {
+  const list = h("ul", { class: "places" });
+  const add = items => list.append(...items.map(f => h("li", null,
+    link(fileUrl(current.result.info, f.path, f.line), `${f.path}, line ${f.line}`), h("code", null, f.code))));
+  add(findings.slice(0, MAX_PLACES));
+  const rest = findings.slice(MAX_PLACES);
+  return [list, rest.length > 0 && h("button", { type: "button", class: "more", onclick: e => { e.currentTarget.remove(); add(rest); } }, `Show ${count(rest.length, "more match", "more matches")}`)];
+}
+
+function evidence() {
+  const { result } = current, all = result.findings;
+  const inScope = s => all.filter(f => f.context === s);
+  let scope = inScope("project").length || !all.length ? "project" : "other";
+  const groups = h("div", { class: "groups" }), said = h("p", { class: "muted", role: "status" });
+  const severity = h("select", { id: "severity", onchange: draw }, h("option", { value: "" }, "All"), SEVERITIES.map(s => h("option", null, s)));
+  const search = h("input", { type: "search", id: "search", placeholder: "File, package or issue", oninput: draw });
+  const choice = (value, label) => h("label", null,
+    h("input", { type: "radio", name: "scope", value, checked: scope === value, onchange: () => { scope = value; draw(); } }), `${label} (${inScope(value).length})`);
 
   function draw() {
-    const word = filter.value.trim().toLowerCase();
-    const visible = findings.filter(f => shown.has(f.severity) && `${f.path} ${f.title} ${f.rule}`.toLowerCase().includes(word));
-    list.textContent = "";
-    visible.slice(0, MAX_SHOWN).forEach(f => {
-      const card = el("div", "", "card " + f.severity);
-      card.append(el("strong", `${f.severity}: ${f.title}`), el("br"),
-        el("small", f.path + (f.line ? `, line ${f.line}` : "")), el("code", f.code), el("div", f.fix));
-      list.append(card);
-    });
-    if (visible.length > MAX_SHOWN) list.append(el("p", `Showing ${MAX_SHOWN} of ${visible.length}. Use the filter, or save the full report.`));
-    if (findings.length && !visible.length) list.append(el("p", "Nothing matches this filter."));
+    const word = search.value.trim().toLowerCase();
+    const visible = inScope(scope).filter(f => (!severity.value || f.severity === severity.value) && `${f.path} ${f.title} ${f.rule} ${f.code}`.toLowerCase().includes(word));
+    said.textContent = word || severity.value ? `${count(visible.length, "finding")} shown` : "";
+    const byRule = new Map();
+    for (const f of visible) byRule.set(f.rule, [...(byRule.get(f.rule) || []), f]);
+    groups.replaceChildren(...[...byRule].map(([rule, items], i) => h("details", { open: i === 0 },
+      h("summary", null, severityTag(items[0].severity), rule === "vulnerable-dependency" ? "Dependencies with known vulnerabilities" : items[0].title,
+        h("span", { class: "count" }, count(items.length, rule === "vulnerable-dependency" ? "package" : "place"))),
+      h("div", { class: "inside" }, rule === "vulnerable-dependency" ? dependencyTable(items)
+        : [h("p", { class: "fix" }, "For the maintainers: " + items[0].fix), placeList(items)]))));
+    if (!visible.length) groups.append(h("p", { class: "empty" }, inScope(scope).length ? "Nothing matches these filters." : "Nothing was found here."));
   }
   draw();
+  return h("section", { class: "section" },
+    h("h2", null, "Evidence"),
+    all.length ? h("div", { class: "filters" },
+      h("fieldset", { class: "scope", "aria-label": "Where the finding is" }, choice("project", "Project"), choice("other", "Tests, docs and tooling")),
+      h("div", { class: "field" }, h("label", { for: "severity" }, "Severity"), severity),
+      h("div", { class: "field" }, h("label", { for: "search" }, "Search"), search)) : null,
+    said, groups,
+    result.notes.length > 0 && h("ul", { class: "notes" }, result.notes.map(n => h("li", null, n))));
 }
 
-$("form").addEventListener("submit", async e => {
-  e.preventDefault();
-  const target = parseGitHubUrl($("url").value);
-  const say = t => $("status").textContent = t;
-  $("out").textContent = "";
-  if (!target) return say("Enter a URL like https://github.com/owner/repo");
+function showReport() {
+  const box = h("div", { id: "decision" }, decision());
+  $("report").replaceChildren(...header(current.result), box, evidence());
+  $("report").hidden = false;
+  $("about").hidden = true;
+  document.body.classList.add("reported");
+  document.title = `${current.result.name}: MaitScan`;
+  $("report-title").focus({ preventScroll: true });
+}
+
+function fail(text) {
+  $("error").textContent = text;
+  $("error").hidden = !text;
+}
+
+async function start(target) {
+  if ($("go").disabled) return;
+  fail("");
+  current = null;
+  $("report").hidden = true;
   $("go").disabled = true;
+  $("progress").hidden = false;
+  $("bar").removeAttribute("value");
   try {
-    const result = await scan(githubSource(target), { maxFiles: MAX_FILES, onProgress: say });
-    say("");
-    render(result);
+    const result = await scan(githubSource(target), { maxFiles: MAX_FILES, onProgress(text, part) {
+      $("status").textContent = text;
+      if (part !== undefined) $("bar").value = part * 0.9;
+    } });
+    current = { result, target, time: Date.now() };
+    showReport();
+    history.replaceState(null, "", shareUrl());
   } catch (err) {
-    say(err instanceof TypeError
-      ? "Could not reach GitHub. Check your connection, ad blocker, VPN or office firewall. Details: " + err.message
-      : err.message);
+    fail(err instanceof TypeError ? "Could not reach GitHub. Check your connection, ad blocker, VPN or firewall, then try again." : err.message);
   } finally {
     $("go").disabled = false;
+    $("progress").hidden = true;
   }
+}
+
+function openLink() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  const target = p.get("repo") && parseGitHubUrl("https://github.com/" + p.get("repo"));
+  if (!target) return;
+  if (Object.hasOwn(USES, p.get("use") || "")) $("use").value = p.get("use");
+  target.ref = p.get("ref") || undefined;
+  $("url").value = `https://github.com/${target.owner}/${target.repo}${target.ref ? `/tree/${target.ref}` : ""}`;
+  start(target);
+}
+
+$("use").append(...Object.entries(USES).map(([value, label]) => h("option", { value }, label)));
+$("use").addEventListener("change", () => {
+  if (!current) return;
+  $("decision").replaceChildren(...decision());
+  history.replaceState(null, "", shareUrl());
 });
+$("form").addEventListener("submit", e => {
+  e.preventDefault();
+  const target = parseGitHubUrl($("url").value) || parseGitHubUrl("https://github.com/" + $("url").value.trim());
+  if (target) start(target); else fail("Enter a GitHub project, such as https://github.com/owner/repo");
+});
+$("examples").addEventListener("click", e => {
+  const repo = e.target.dataset.repo;
+  if (repo) { $("url").value = "https://github.com/" + repo; start(parseGitHubUrl($("url").value)); }
+});
+addEventListener("hashchange", openLink);
+addEventListener("beforeprint", () => document.querySelectorAll("details").forEach(d => { d.open = true; }));
+openLink();
 </script>
 </body>
 </html>

@@ -1,92 +1,246 @@
 import { SEVERITIES, scan } from "../src/scan.js";
+import { USES, assess } from "../src/assess.js";
 import { githubSource, parseGitHubUrl } from "../src/github.js";
 import { toSarif } from "../src/sarif.js";
 
-const MAX_FILES = 400, MAX_SHOWN = 300;
+const MAX_FILES = 600, MAX_PLACES = 25;
+const STATES = { pass: "OK", review: "Review", block: "Blocker", unknown: "Not checked" };
+const TONES = { Critical: "block", High: "block", Medium: "review", Low: "unknown" };
+const ICONS = {
+  pass: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.3 14.2-4-4 1.5-1.5 2.5 2.5 5.2-5.2 1.5 1.5z",
+  review: "M12 2 1 21h22zm-1.1 7h2.2v6h-2.2zm0 7.3h2.2v2.2h-2.2z",
+  block: "M8 2h8l6 6v8l-6 6H8l-6-6V8zm2.9 4.5v7.5h2.2V6.5zm0 9v2.2h2.2v-2.2z",
+  unknown: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM7 10.9h10v2.2H7z"
+};
 const $ = id => document.getElementById(id);
+let current = null;
 
 // Repo content is untrusted, so it is only ever inserted as text.
-function el(tag, text, cls) {
+function h(tag, attributes, ...children) {
   const node = document.createElement(tag);
-  if (text) node.textContent = text;
-  if (cls) node.className = cls;
+  for (const [key, value] of Object.entries(attributes || {})) {
+    if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else if (value === true) node.setAttribute(key, "");
+    else if (value !== false && value != null) node.setAttribute(key, value);
+  }
+  node.append(...children.flat(Infinity).filter(c => c != null && c !== false));
   return node;
 }
 
-function download(name, data) {
-  const link = el("a");
-  link.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  path.setAttribute("fill", "currentColor");
+  path.setAttribute("fill-rule", "evenodd");
+  path.setAttribute("d", ICONS[name]);
+  svg.append(path);
+  return svg;
 }
 
-function render(result) {
-  const { info, findings, notes } = result, out = $("out");
-  const count = s => findings.filter(f => f.severity === s).length;
-  out.append(el("h2", result.name));
-  if (info.description) out.append(el("p", info.description));
-  out.append(el("p", `${info.language || "Unknown language"} · ${info.stars} stars · License: ${info.license || "none detected"}`));
-  out.append(el("h3", findings.length ? `${findings.length} findings to review` : "No issues matched these checks"));
-  out.append(el("p", `${result.filesScanned} files and ${result.dependenciesChecked} dependencies checked on ${new Date().toLocaleDateString()}. This does not prove the repo is secure, and some findings may be false alarms.`));
-  notes.forEach(n => out.append(el("p", "⚠ " + n)));
+// Every address starts with a fixed, trusted host.
+const link = (href, ...children) => h("a", { href, target: "_blank", rel: "noopener noreferrer" }, ...children);
+const count = (n, one, many = one + "s") => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+const day = iso => new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+const fileUrl = (info, path, line) => `${info.url}/blob/${info.commit}/${path.split("/").map(encodeURIComponent).join("/")}${line ? `#L${line}` : ""}`;
 
-  const bar = el("div", "", "bar"), list = el("div"), shown = new Set(SEVERITIES);
-  const filter = el("input");
-  filter.type = "text";
-  filter.placeholder = "Filter by file or issue";
-  filter.setAttribute("aria-label", filter.placeholder);
-  filter.addEventListener("input", draw);
-  for (const s of SEVERITIES) {
-    const label = el("label"), box = el("input");
-    box.type = "checkbox";
-    box.checked = true;
-    box.addEventListener("change", () => { box.checked ? shown.add(s) : shown.delete(s); draw(); });
-    label.append(box, ` ${s} (${count(s)})`);
-    bar.append(label);
-  }
-  bar.append(filter);
-  const file = result.name.replace("/", "-");
-  for (const [text, name, make] of [["Save JSON", `${file}.json`, () => result], ["Save SARIF", `${file}.sarif`, () => toSarif(result)]]) {
-    const button = el("button", text);
-    button.addEventListener("click", () => download(name, make()));
-    bar.append(button);
-  }
-  if (findings.length) out.append(bar);
-  out.append(list);
+function download(name, data) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+  h("a", { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function copy(button, text) {
+  const label = button.textContent;
+  try { await navigator.clipboard.writeText(text); button.textContent = "Copied"; } catch { button.textContent = "Could not copy"; }
+  setTimeout(() => { button.textContent = label; }, 1800);
+}
+
+function shareUrl() {
+  const p = new URLSearchParams({ repo: current.result.name, use: $("use").value });
+  if (current.target.ref) p.set("ref", current.target.ref);
+  return location.href.split("#")[0] + "#" + p;
+}
+
+function summaryText() {
+  const { result } = current, a = assess(result, $("use").value);
+  const plain = s => s.replace(/[\\`*_[\]<>|]/g, "\\$&");
+  return [`## ${plain(result.name)}: ${a.title}`, "", plain(a.reason), "", `Planned use: ${USES[a.use]}`, `Commit checked: ${result.info.commit}`, "",
+    ...a.checks.map(c => `- **${c.label} (${STATES[c.status]}):** ${plain(c.summary)}`), "",
+    `Checked with MaitScan on ${day(current.time)}. An automated check is not proof that a project is safe.`].join("\n");
+}
+
+function header({ info, name }) {
+  const fact = (term, ...value) => h("div", null, h("dt", null, term), h("dd", null, ...value));
+  const button = (label, onclick) => h("button", { type: "button", onclick }, label);
+  const file = name.replace("/", "-");
+  return [
+    h("div", { class: "repo" },
+      h("div", null,
+        h("h2", { id: "report-title", tabindex: "-1" }, link(info.url, name)),
+        info.description && h("p", { class: "about" }, info.description),
+        info.movedFrom && h("p", { class: "about" }, `This project moved here from ${info.movedFrom}.`)),
+      h("div", { class: "tools" },
+        button("Copy link", e => copy(e.currentTarget, shareUrl())),
+        button("Copy summary", e => copy(e.currentTarget, summaryText())),
+        button("Print or save PDF", () => print()),
+        button("JSON", () => download(`${file}.json`, { ...current.result, assessment: assess(current.result, $("use").value) })),
+        button("SARIF", () => download(`${file}.sarif`, toSarif(current.result))))),
+    h("dl", { class: "facts" },
+      fact("License", !info.license ? "None detected" : info.license === "NOASSERTION" ? "Not recognized" : info.license),
+      fact("Last commit", info.commitDate ? day(info.commitDate) : "Unknown"),
+      fact("Latest release", info.release ? `${info.release.name}${info.release.date ? `, ${day(info.release.date)}` : ""}` : "None published"),
+      fact("Main language", info.language || "Unknown"),
+      fact("Stars", info.stars.toLocaleString("en-US")),
+      fact("Commit checked", link(`${info.url}/tree/${info.commit}`, info.commit.slice(0, 7))))
+  ];
+}
+
+function decision() {
+  const { result, time } = current, a = assess(result, $("use").value);
+  const tone = a.verdict === "clear" ? "pass" : a.verdict;
+  const signals = Object.entries(result.signals);
+  const names = wanted => signals.filter(([, found]) => found === wanted).map(([name]) => name).join(", ");
+  return [
+    h("div", { class: "verdict" },
+      h("div", { class: `answer ${tone}` },
+        h("h3", null, icon(tone), a.title),
+        h("p", null, a.reason),
+        h("p", { class: "basis" }, `For use ${USES[a.use][0].toLowerCase()}${USES[a.use].slice(1)}. Checked ${new Date(time).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}.`)),
+      h("div", { class: "todo" },
+        h("h3", null, "Before you use it"),
+        a.actions.length ? h("ol", null, a.actions.map(t => h("li", null, t)))
+          : h("ul", null, h("li", null, "Pin the exact version you reviewed."), h("li", null, "Check again before each upgrade.")))),
+    h("section", { class: "section" },
+      h("h2", null, "The six checks"),
+      h("ul", { class: "checks" }, a.checks.map(c => h("li", null,
+        h("span", { class: `state ${c.status}` }, icon(c.status), STATES[c.status]), h("strong", null, c.label), h("span", null, c.summary)))),
+      h("p", { class: "signals" }, `Good practices found: ${names(true) || "none"}.${names(false) ? ` Not found: ${names(false)}.` : ""} These do not affect the answer.`))
+  ];
+}
+
+const severityTag = s => h("span", { class: `sev ${TONES[s]}` }, s);
+
+function dependencyTable(findings) {
+  return h("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": "Vulnerable dependencies" }, h("table", { class: "deps" },
+    h("thead", null, h("tr", null, ["Severity", "Package", "Version", "Fixed in", "Advisories"].map(t => h("th", { scope: "col" }, t)))),
+    h("tbody", null, findings.map(f => h("tr", null,
+      h("td", null, severityTag(f.severity)),
+      h("td", null, f.package, h("div", { class: "muted" }, link(fileUrl(current.result.info, f.path), f.path))),
+      h("td", null, f.version),
+      h("td", null, f.fixed.length ? f.fixed.slice(0, 4).join(", ") + (f.fixed.length > 4 ? ", …" : "") : "None listed"),
+      h("td", null, f.advisories.slice(0, 4).map(v => h("div", { class: "advisory" },
+        link(`https://osv.dev/vulnerability/${encodeURIComponent(v.id)}`, v.id), v.summary && h("div", { class: "muted" }, v.summary))),
+        f.advisories.length > 4 && h("div", { class: "muted" }, `and ${f.advisories.length - 4} more`)))))));
+}
+
+function placeList(findings) {
+  const list = h("ul", { class: "places" });
+  const add = items => list.append(...items.map(f => h("li", null,
+    link(fileUrl(current.result.info, f.path, f.line), `${f.path}, line ${f.line}`), h("code", null, f.code))));
+  add(findings.slice(0, MAX_PLACES));
+  const rest = findings.slice(MAX_PLACES);
+  return [list, rest.length > 0 && h("button", { type: "button", class: "more", onclick: e => { e.currentTarget.remove(); add(rest); } }, `Show ${count(rest.length, "more match", "more matches")}`)];
+}
+
+function evidence() {
+  const { result } = current, all = result.findings;
+  const inScope = s => all.filter(f => f.context === s);
+  let scope = inScope("project").length || !all.length ? "project" : "other";
+  const groups = h("div", { class: "groups" }), said = h("p", { class: "muted", role: "status" });
+  const severity = h("select", { id: "severity", onchange: draw }, h("option", { value: "" }, "All"), SEVERITIES.map(s => h("option", null, s)));
+  const search = h("input", { type: "search", id: "search", placeholder: "File, package or issue", oninput: draw });
+  const choice = (value, label) => h("label", null,
+    h("input", { type: "radio", name: "scope", value, checked: scope === value, onchange: () => { scope = value; draw(); } }), `${label} (${inScope(value).length})`);
 
   function draw() {
-    const word = filter.value.trim().toLowerCase();
-    const visible = findings.filter(f => shown.has(f.severity) && `${f.path} ${f.title} ${f.rule}`.toLowerCase().includes(word));
-    list.textContent = "";
-    visible.slice(0, MAX_SHOWN).forEach(f => {
-      const card = el("div", "", "card " + f.severity);
-      card.append(el("strong", `${f.severity}: ${f.title}`), el("br"),
-        el("small", f.path + (f.line ? `, line ${f.line}` : "")), el("code", f.code), el("div", f.fix));
-      list.append(card);
-    });
-    if (visible.length > MAX_SHOWN) list.append(el("p", `Showing ${MAX_SHOWN} of ${visible.length}. Use the filter, or save the full report.`));
-    if (findings.length && !visible.length) list.append(el("p", "Nothing matches this filter."));
+    const word = search.value.trim().toLowerCase();
+    const visible = inScope(scope).filter(f => (!severity.value || f.severity === severity.value) && `${f.path} ${f.title} ${f.rule} ${f.code}`.toLowerCase().includes(word));
+    said.textContent = word || severity.value ? `${count(visible.length, "finding")} shown` : "";
+    const byRule = new Map();
+    for (const f of visible) byRule.set(f.rule, [...(byRule.get(f.rule) || []), f]);
+    groups.replaceChildren(...[...byRule].map(([rule, items], i) => h("details", { open: i === 0 },
+      h("summary", null, severityTag(items[0].severity), rule === "vulnerable-dependency" ? "Dependencies with known vulnerabilities" : items[0].title,
+        h("span", { class: "count" }, count(items.length, rule === "vulnerable-dependency" ? "package" : "place"))),
+      h("div", { class: "inside" }, rule === "vulnerable-dependency" ? dependencyTable(items)
+        : [h("p", { class: "fix" }, "For the maintainers: " + items[0].fix), placeList(items)]))));
+    if (!visible.length) groups.append(h("p", { class: "empty" }, inScope(scope).length ? "Nothing matches these filters." : "Nothing was found here."));
   }
   draw();
+  return h("section", { class: "section" },
+    h("h2", null, "Evidence"),
+    all.length ? h("div", { class: "filters" },
+      h("fieldset", { class: "scope", "aria-label": "Where the finding is" }, choice("project", "Project"), choice("other", "Tests, docs and tooling")),
+      h("div", { class: "field" }, h("label", { for: "severity" }, "Severity"), severity),
+      h("div", { class: "field" }, h("label", { for: "search" }, "Search"), search)) : null,
+    said, groups,
+    result.notes.length > 0 && h("ul", { class: "notes" }, result.notes.map(n => h("li", null, n))));
 }
 
-$("form").addEventListener("submit", async e => {
-  e.preventDefault();
-  const target = parseGitHubUrl($("url").value);
-  const say = t => $("status").textContent = t;
-  $("out").textContent = "";
-  if (!target) return say("Enter a URL like https://github.com/owner/repo");
+function showReport() {
+  const box = h("div", { id: "decision" }, decision());
+  $("report").replaceChildren(...header(current.result), box, evidence());
+  $("report").hidden = false;
+  $("about").hidden = true;
+  document.body.classList.add("reported");
+  document.title = `${current.result.name}: MaitScan`;
+  $("report-title").focus({ preventScroll: true });
+}
+
+function fail(text) {
+  $("error").textContent = text;
+  $("error").hidden = !text;
+}
+
+async function start(target) {
+  if ($("go").disabled) return;
+  fail("");
+  current = null;
+  $("report").hidden = true;
   $("go").disabled = true;
+  $("progress").hidden = false;
+  $("bar").removeAttribute("value");
   try {
-    const result = await scan(githubSource(target), { maxFiles: MAX_FILES, onProgress: say });
-    say("");
-    render(result);
+    const result = await scan(githubSource(target), { maxFiles: MAX_FILES, onProgress(text, part) {
+      $("status").textContent = text;
+      if (part !== undefined) $("bar").value = part * 0.9;
+    } });
+    current = { result, target, time: Date.now() };
+    showReport();
+    history.replaceState(null, "", shareUrl());
   } catch (err) {
-    say(err instanceof TypeError
-      ? "Could not reach GitHub. Check your connection, ad blocker, VPN or office firewall. Details: " + err.message
-      : err.message);
+    fail(err instanceof TypeError ? "Could not reach GitHub. Check your connection, ad blocker, VPN or firewall, then try again." : err.message);
   } finally {
     $("go").disabled = false;
+    $("progress").hidden = true;
   }
+}
+
+function openLink() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  const target = p.get("repo") && parseGitHubUrl("https://github.com/" + p.get("repo"));
+  if (!target) return;
+  if (Object.hasOwn(USES, p.get("use") || "")) $("use").value = p.get("use");
+  target.ref = p.get("ref") || undefined;
+  $("url").value = `https://github.com/${target.owner}/${target.repo}${target.ref ? `/tree/${target.ref}` : ""}`;
+  start(target);
+}
+
+$("use").append(...Object.entries(USES).map(([value, label]) => h("option", { value }, label)));
+$("use").addEventListener("change", () => {
+  if (!current) return;
+  $("decision").replaceChildren(...decision());
+  history.replaceState(null, "", shareUrl());
 });
+$("form").addEventListener("submit", e => {
+  e.preventDefault();
+  const target = parseGitHubUrl($("url").value) || parseGitHubUrl("https://github.com/" + $("url").value.trim());
+  if (target) start(target); else fail("Enter a GitHub project, such as https://github.com/owner/repo");
+});
+$("examples").addEventListener("click", e => {
+  const repo = e.target.dataset.repo;
+  if (repo) { $("url").value = "https://github.com/" + repo; start(parseGitHubUrl($("url").value)); }
+});
+addEventListener("hashchange", openLink);
+addEventListener("beforeprint", () => document.querySelectorAll("details").forEach(d => { d.open = true; }));
+openLink();

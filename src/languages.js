@@ -36,6 +36,11 @@ const NOT_SOURCE = new Set(["config", "yaml", "dotenv", "html"]);
 
 export const SKIP_PATH = /(^|\/)(node_modules|bower_components|vendor|third_party|dist|build|target|\.git|\.venv|venv|__pycache__|\.tox|Pods|\.gradle|\.terraform)\/|\.min\.js$/;
 
+// Files that support a project without being part of what its users run.
+const SUPPORT_PATH = /(^|\/)(\.github|\.circleci|tests?|__tests__|specs?|testdata|test-data|fixtures?|__mocks__|mocks?|e2e|examples?|samples?|demos?|docs?|benchmarks?)\/|(^|\/)(test_[^/]*|conftest)\.py$|[._-](test|spec)\.[^/.]+$|(^|\/)requirements[-_/](dev|test|tests|docs?|lint|ci)[^/]*\.txt$/i;
+const SUPPORT_CLASS = /(^|\/)\w*[a-z](Test|Tests|IT)\.(java|kt|scala|cs)$/;
+export const isSupportFile = path => SUPPORT_PATH.test(path) || SUPPORT_CLASS.test(path);
+
 export function languagesOf(path) {
   return Object.keys(LANGUAGES).filter(name => LANGUAGES[name].test(path));
 }

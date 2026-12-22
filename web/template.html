@@ -2,34 +2,91 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="/* CSP */">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MaitScan: GitHub repo security check</title>
-<style>
-  :root { color-scheme: light dark; }
-  body { font: 15px/1.5 system-ui, sans-serif; max-width: 900px; margin: 0 auto; padding: 24px; }
-  form, .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 12px 0; }
-  input[type=text] { flex: 1; min-width: 200px; padding: 10px; font: inherit; }
-  button { padding: 10px 16px; font: inherit; cursor: pointer; }
-  .card { border: 1px solid #8886; border-left-width: 5px; border-radius: 8px; padding: 10px 14px; margin: 8px 0; overflow-wrap: anywhere; }
-  .Critical { border-left-color: #a0c; }
-  .High { border-left-color: #d33; }
-  .Medium { border-left-color: #e90; }
-  .Low { border-left-color: #47c; }
-  code { display: block; font-size: 13px; opacity: .8; white-space: pre-wrap; }
-  small { opacity: .75; }
-</style>
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="Check a public GitHub project before you depend on it: license, known vulnerabilities, risky code, leaked secrets and maintenance.">
+<title>MaitScan: check an open-source project before you use it</title>
+<style>/* STYLE */</style>
 </head>
 <body>
-<h1>MaitScan</h1>
-<p>Checks a public GitHub repo for risky code, leaked secrets and vulnerable dependencies. No AI. The code is never run.</p>
-<form id="form">
-  <input type="text" id="url" aria-label="GitHub repo URL" placeholder="https://github.com/owner/repo" required>
-  <button id="go">Scan</button>
-</form>
-<p id="status" role="status"></p>
-<div id="out"></div>
-<script>
-/* SCRIPT */
-</script>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="./">
+      <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path class="mark" d="M12 1.8 21 5v6.4c0 5.3-3.7 9-9 10.8-5.3-1.8-9-5.5-9-10.8V5z"/><path class="tick" d="m7.8 12 3 3 5.6-6"/></svg>
+      MaitScan
+    </a>
+    <nav aria-label="Main">
+      <a href="#how">How it decides</a>
+      <a href="https://github.com/bvenkata/maitscan" rel="noopener">Source code</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="wrap">
+  <section class="intro">
+    <h1>Should you use this open-source project?</h1>
+    <p class="lede">Check its license, known vulnerabilities, code, secrets and upkeep before you depend on it. You see the evidence behind every result.</p>
+    <form id="form">
+      <div class="field grow">
+        <label for="url">GitHub project</label>
+        <input type="text" id="url" placeholder="https://github.com/owner/repo" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+      </div>
+      <div class="field">
+        <label for="use">How you plan to use it</label>
+        <select id="use"></select>
+      </div>
+      <button id="go" class="primary">Check project</button>
+    </form>
+    <p id="error" class="error" role="alert" hidden></p>
+    <div id="progress" hidden>
+      <progress id="bar" max="1" aria-label="Scan progress"></progress>
+      <p id="status" role="status"></p>
+    </div>
+    <p id="examples" class="examples">Try an example:
+      <button type="button" data-repo="pallets/flask">pallets/flask</button>
+      <button type="button" data-repo="expressjs/express">expressjs/express</button>
+      <button type="button" data-repo="OWASP/NodeGoat">OWASP/NodeGoat</button>
+    </p>
+  </section>
+
+  <article id="report" hidden></article>
+
+  <section id="about" aria-labelledby="about-title">
+    <h2 id="about-title">What gets checked</h2>
+    <dl class="topics">
+      <div><dt>License</dt><dd>Does it allow the way you plan to use it?</dd></div>
+      <div><dt>Known vulnerabilities</dt><dd>Do its dependencies have published security problems?</dd></div>
+      <div><dt>Risky code</dt><dd>Does it run commands, build SQL from text or switch off protections?</dd></div>
+      <div><dt>Leaked secrets</dt><dd>Were passwords or keys left in the code?</dd></div>
+      <div><dt>Maintenance</dt><dd>Is anyone still looking after it?</dd></div>
+      <div><dt>Scan coverage</dt><dd>How much of the project was actually read?</dd></div>
+    </dl>
+  </section>
+
+  <section id="how" aria-labelledby="how-title">
+    <h2 id="how-title">How it decides</h2>
+    <p>There is no AI and no hidden score. Fixed rules give each check a result, and the most serious result sets the answer.</p>
+    <table class="rules">
+      <thead><tr><th scope="col">Answer</th><th scope="col">When you see it</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Not recommended as it stands</th><td>There is no license, the license conflicts with your planned use, or a dependency that ships with the project is malicious or has a critical vulnerability.</td></tr>
+        <tr><th scope="row">Review before you use it</th><td>Something needs a person to look at it, or a check could not be completed. A check that did not run never counts as a pass.</td></tr>
+        <tr><th scope="row">No blockers found</th><td>All six checks passed.</td></tr>
+      </tbody>
+    </table>
+    <p>Problems in tests, docs and developer tools are listed separately and do not change the answer, because they are not usually part of what you would run. Stars and popularity are shown but never counted.</p>
+    <h3>What it cannot tell you</h3>
+    <p>Code is matched against known patterns one line at a time, so expect some false alarms and some missed problems. Deliberately hidden harmful code can get through. License results are general information, not legal advice. If you install a library, your package manager may choose different dependency versions from the ones checked here.</p>
+    <h3>Your privacy</h3>
+    <p>The check runs in your browser, and MaitScan has no server of its own. Your browser contacts GitHub to read the project and <a href="https://osv.dev" rel="noopener">OSV</a>, a public vulnerability database, to look up dependencies. There are no cookies, analytics or accounts.</p>
+  </section>
+</main>
+
+<footer><div class="wrap">
+  <p>MaitScan is free, open-source software under the MIT license. It is not affiliated with GitHub. <a href="https://github.com/bvenkata/maitscan/issues" rel="noopener">Report a wrong result</a></p>
+</div></footer>
+<script>/* SCRIPT */</script>
 </body>
 </html>

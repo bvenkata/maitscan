@@ -1,19 +1,26 @@
 // Joins the engine and the page into one file, docs/index.html, that opens
 // without a server. Modules share one scope there, so top-level names must be
 // unique across the files listed below.
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const root = new URL("../", import.meta.url);
 const read = path => readFileSync(new URL(path, root), "utf8");
-const FILES = ["src/languages.js", "src/rules.js", "src/dependencies.js", "src/osv.js", "src/scan.js", "src/github.js", "src/sarif.js", "web/app.js"];
+const FILES = ["src/languages.js", "src/rules.js", "src/dependencies.js", "src/http.js", "src/osv.js", "src/scan.js", "src/assess.js", "src/github.js", "src/sarif.js", "web/app.js"];
 
-const script = FILES.map(path => `// ${path}\n` + read(path)
+const script = "\n" + FILES.map(path => `// ${path}\n` + read(path)
   .replace(/^import [^;]*;\n/gm, "")
   .replace(/^export (?=(async )?function|const)/gm, "")).join("\n");
-if (/<\/script|<!--/i.test(script)) throw new Error("Script text would break out of the page.");
+const style = "\n" + read("web/style.css");
+if (/<\/(script|style)|<!--/i.test(script + style)) throw new Error("Text would break out of its element.");
 new Function(script); // Syntax check only; also catches duplicate names.
 
-const page = read("web/template.html").replace("/* SCRIPT */", () => script.trim());
+// The page may run only this exact script and contact only these hosts.
+const hash = text => `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
+const policy = ["default-src 'none'", `script-src ${hash(script)}`, `style-src ${hash(style)}`,
+  "connect-src https://api.github.com https://raw.githubusercontent.com https://api.osv.dev", "base-uri 'none'", "form-action 'none'"].join("; ");
+
+const page = read("web/template.html").replace("/* CSP */", () => policy).replace("/* STYLE */", () => style).replace("/* SCRIPT */", () => script);
 if (process.argv.includes("--check")) {
   if (read("docs/index.html") !== page) { console.error("docs/index.html is out of date. Run: npm run build"); process.exit(1); }
 } else writeFileSync(new URL("docs/index.html", root), page);

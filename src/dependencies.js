@@ -1,15 +1,15 @@
 // Reads exact dependency versions out of lockfiles and manifests.
 // Version ranges are not guessed at. To add a format, add an entry to PARSERS:
-// [path pattern, OSV ecosystem name, text => [[name, version], ...]]
+// [path pattern, OSV ecosystem name, text => [[name, version, developmentOnly], ...]]
 
 const matches = (text, re) => [...text.matchAll(re)].map(m => [m[1], m[2]]);
 
 function npmLock(text) {
   const lock = JSON.parse(text), out = [];
   for (const [key, v] of Object.entries(lock.packages || {}))
-    if (key.includes("node_modules/") && !v.link) out.push([v.name || key.split("node_modules/").pop(), v.version]);
+    if (key.includes("node_modules/") && !v.link) out.push([v.name || key.split("node_modules/").pop(), v.version, !!(v.dev || v.devOptional)]);
   if (!lock.packages) (function walk(deps) {
-    for (const [name, v] of Object.entries(deps || {})) { out.push([name, v.version]); walk(v.dependencies); }
+    for (const [name, v] of Object.entries(deps || {})) { out.push([name, v.version, !!v.dev]); walk(v.dependencies); }
   })(lock.dependencies);
   return out;
 }
@@ -31,7 +31,7 @@ function yarnLock(text) {
   return out;
 }
 
-// [[package]] tables: Cargo.lock, poetry.lock, uv.lock, pdm.lock
+// [[package]] tables: Cargo.lock, pdm.lock
 function tomlPackages(text, keep = () => true) {
   return text.split(/^\[\[package\]\]\s*$/m).slice(1).filter(keep).map(block => [
     (block.match(/^name = "([^"]+)"/m) || [])[1],
@@ -39,10 +39,39 @@ function tomlPackages(text, keep = () => true) {
   ]);
 }
 
+// uv.lock lists everything together, so follow the project's own runtime
+// dependencies to tell what ships from what only its developers install.
+function uvLock(text) {
+  const local = b => /^source = \{ (virtual|editable|directory)/m.test(b);
+  const packages = text.split(/^\[\[package\]\]\s*$/m).slice(1).map(block => ({
+    name: (block.match(/^name = "([^"]+)"/m) || [])[1],
+    version: (block.match(/^version = "([^"]+)"/m) || [])[1],
+    local: local(block),
+    // Optional extras count as shipped; [package.dev-dependencies] does not.
+    needs: [...block.split(/^\[package\.(?:dev-dependencies|metadata)/m)[0].matchAll(/\{ name = "([^"]+)"/g)].map(m => m[1])
+  }));
+  const shipped = new Set(), queue = packages.filter(p => p.local).map(p => p.name);
+  const known = queue.length > 0;
+  while (queue.length) {
+    const name = queue.pop();
+    if (shipped.has(name)) continue;
+    shipped.add(name);
+    for (const p of packages) if (p.name === name) queue.push(...p.needs);
+  }
+  return packages.filter(p => !p.local).map(p => [p.name, p.version, known ? !shipped.has(p.name) : null]);
+}
+
+function poetryLock(text) {
+  return text.split(/^\[\[package\]\]\s*$/m).slice(1).map(block => {
+    const groups = (block.match(/^(?:groups|category) = (.+)$/m) || [])[1];
+    return [(block.match(/^name = "([^"]+)"/m) || [])[1], (block.match(/^version = "([^"]+)"/m) || [])[1], groups ? !groups.includes('"main"') : null];
+  });
+}
+
 function pipfileLock(text) {
   const lock = JSON.parse(text);
-  return [lock.default, lock.develop].flatMap(group =>
-    Object.entries(group || {}).map(([name, v]) => [name, (v.version || "").replace(/^==/, "")]));
+  return [lock.default, lock.develop].flatMap((group, i) =>
+    Object.entries(group || {}).map(([name, v]) => [name, (v.version || "").replace(/^==/, ""), i === 1]));
 }
 
 function goMod(text) {
@@ -86,7 +115,8 @@ function gemLock(text) {
 
 function composerLock(text) {
   const lock = JSON.parse(text);
-  return [...(lock.packages || []), ...(lock["packages-dev"] || [])].map(p => [p.name, (p.version || "").replace(/^v/, "")]);
+  return [lock.packages, lock["packages-dev"]].flatMap((group, i) =>
+    (group || []).map(p => [p.name, (p.version || "").replace(/^v/, ""), i === 1]));
 }
 
 function nugetProject(text) {
@@ -120,8 +150,9 @@ const PARSERS = [
   [/(^|\/)pnpm-lock\.yaml$/, "npm", t => matches(t, /^ {2}['"]?\/?((?:@[^@/\s]+\/)?[^@/\s'"]+)[@/](\d[^\s('":_]*)/gm)],
   [/(^|\/)requirements([^/]*|\/[^/]+)\.txt$|(^|\/)pyproject\.toml$/, "PyPI",
     t => matches(t, /^\s*(?:[\w-]+\s*=\s*\[\s*)?["']?([A-Za-z0-9_.-]+)(?:\[[^\]]*\])?\s*==\s*([0-9][\w.+!-]*)(?!\.?\*)/gm)],
-  [/(^|\/)(poetry|pdm)\.lock$/, "PyPI", t => tomlPackages(t)],
-  [/(^|\/)uv\.lock$/, "PyPI", t => tomlPackages(t, b => !/^source = \{ (virtual|editable|directory)/m.test(b))],
+  [/(^|\/)poetry\.lock$/, "PyPI", poetryLock],
+  [/(^|\/)pdm\.lock$/, "PyPI", t => tomlPackages(t)],
+  [/(^|\/)uv\.lock$/, "PyPI", uvLock],
   [/(^|\/)Pipfile\.lock$/, "PyPI", pipfileLock],
   [/(^|\/)go\.mod$/, "Go", goMod],
   [/(^|\/)pom\.xml$/, "Maven", pom],
@@ -140,12 +171,35 @@ const PARSERS = [
   [/(^|\/)Package\.resolved$/, "SwiftURL", swiftResolved]
 ];
 
+// Files that declare dependencies, usually as version ranges.
+const MANIFESTS = [
+  [/(^|\/)package\.json$/, "npm"],
+  [/(^|\/)(pyproject\.toml|setup\.(py|cfg)|Pipfile|requirements[^/]*\.txt)$/, "PyPI"],
+  [/(^|\/)(pom\.xml|build\.gradle(\.kts)?|build\.sbt)$/, "Maven"],
+  [/(^|\/)Gemfile$|\.gemspec$/, "RubyGems"],
+  [/(^|\/)composer\.json$/, "Packagist"],
+  [/(^|\/)Cargo\.toml$/, "crates.io"],
+  [/\.(cs|fs|vb)proj$/, "NuGet"],
+  [/(^|\/)pubspec\.yaml$/, "Pub"],
+  [/(^|\/)mix\.exs$/, "Hex"],
+  [/(^|\/)Package\.swift$/, "SwiftURL"]
+];
+
+export function manifestEcosystem(path, text) {
+  const found = MANIFESTS.find(([re]) => re.test(path))?.[1];
+  if (found !== "npm") return found;
+  try { return Object.keys(JSON.parse(text).dependencies || {}).length ? found : undefined; } catch { return found; }
+}
+
 export const isDependencyFile = path => PARSERS.some(([re]) => re.test(path));
+
+// These list development tools without marking them, so dev is null (not known).
+const MIXED = /(^|\/)(yarn\.lock|pnpm-lock\.yaml|pdm\.lock|gradle\.lockfile|gems\.locked|Gemfile\.lock|Cargo\.lock|packages\.lock\.json|pubspec\.lock|mix\.lock|renv\.lock|Package\.resolved)$/;
 
 export function parseDependencies(path, text) {
   const parser = PARSERS.find(([re]) => re.test(path));
   if (!parser) return [];
   return parser[2](text)
     .filter(([name, version]) => name && /^\d/.test(version || "") && !/[*,]|:\/\//.test(version))
-    .map(([name, version]) => ({ name, version, ecosystem: parser[1], path }));
+    .map(([name, version, dev = MIXED.test(path) ? null : false]) => ({ name, version, ecosystem: parser[1], path, dev }));
 }

@@ -1,5 +1,6 @@
 // Every rule: id, severity (Critical | High | Medium | Low), title, pattern,
 // languages (from languages.js, or "*" for every file) and a fix.
+// unless (optional) is a second pattern that cancels a match.
 // secret: true means matched lines are never shown in a report.
 // Each rule needs a matching and a non-matching example in test/examples.js.
 const JVM = ["java", "kotlin", "scala"];
@@ -27,9 +28,11 @@ export const RULES = [
   { id: "secret-private-key", severity: "Critical", secret: true, languages: "*", title: "Private key in repo",
     pattern: /-----BEGIN ((RSA|EC|DSA|OPENSSH|ENCRYPTED) )?PRIVATE KEY-----/, fix: "Remove it and issue a new key." },
   { id: "secret-url-password", severity: "High", secret: true, languages: "*", title: "Password inside a connection URL",
-    pattern: /\b(postgres(ql)?|mysql|mongodb(\+srv)?|redis|amqps?):\/\/[^\s:@/"'<>${}]+:[^\s@/"'<>${}]{4,}@/i, fix: "Read the connection URL from the environment." },
+    pattern: /\b(postgres(ql)?|mysql|mongodb(\+srv)?|redis|amqps?):\/\/[^\s:@/"'<>${}]+:(?!(password|passwd|pass|pwd|secret|example|changeme|your\w*|x+|\*+)@)[^\s@/"'<>${}]{4,}@/i, fix: "Read the connection URL from the environment." },
   { id: "secret-hardcoded", severity: "Medium", secret: true, languages: "*", title: "Possible hardcoded password or API key",
-    pattern: /(password|passwd|secret|api_?key|token)\w*["']?\s*(:=|=>|[:=])\s*["'](?!--|\$|\{|<|%|var\(|your|example|change|xxx|[a-z]+[.#_-][a-z.#_-]*["'])[^"'\s]{8,}["']/i, fix: "Move it to an environment variable." },
+    pattern: /(password|passwd|secret|api_?key|token)\w*["']?\s*(:=|=>|[:=])\s*["'](?!--|\$|\{|<|%|var\(|your|example|change|xxx|[a-z]+[.#_-][a-z.#_-]*["'])[^"'\s]{8,}["']/i,
+    unless: /[:=>]\s*["'][A-Z][A-Z0-9]*_[A-Z0-9_]*["']/, // The name of an environment variable
+    fix: "Move it to an environment variable." },
   { id: "secret-dotenv", severity: "Medium", secret: true, languages: ["dotenv"], title: "Possible secret in a committed .env file",
     pattern: /^\s*(export\s+)?\w*(PASSWORD|SECRET|TOKEN|API_?KEY)\w*=(?!["']?(\$|<|your|example|change|xxx))[^\s#]{8,}/i, fix: "Remove the file from git and replace the value." },
 

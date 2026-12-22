@@ -49,6 +49,9 @@ test("ignore comments work only when allowed", () => {
 });
 
 test("common false alarms stay quiet", () => {
+  for (const url of ["mysql://user:password@host/db", "redis://user:pass@host"]) assert.deepEqual(hits("a.py", `# ${url}`), []);
+  assert.deepEqual(hits("a.py", 'github_token_env = "MY_GITHUB_TOKEN"'), []);
+  assert.deepEqual(hits("a.py", 'password = "summer_2024x"'), ["secret-hardcoded"]);
   assert.deepEqual(hits("a.js", 'token: "string.xml",'), []);
   assert.deepEqual(hits("a.rb", 'get "forgot_password" => "password_resets#forgot_password"'), []);
   assert.deepEqual(hits("a.html", "<p>Avoid <code>eval()</code></p>"), []);

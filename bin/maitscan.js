@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { RULES, SEVERITIES, githubSource, localSource, parseGitHubUrl, scan, toSarif } from "../src/index.js";
+import { RULES, SEVERITIES, USES, assess, githubSource, localSource, parseGitHubUrl, scan, toSarif } from "../src/index.js";
 
 const HELP = `Usage: maitscan [folder or GitHub URL] [options]
 
@@ -13,6 +13,9 @@ Scans the current folder when no target is given. Scanned code is never run.
                                medium or low (default: none). Exits 2 if the
                                scan was incomplete.
   --exclude <path>             Skip a file or folder; can be repeated
+  --use <closed|hosted|internal|open>
+                               How you plan to use a GitHub project, for its
+                               license check (default: closed)
   --offline                    Skip the dependency check (nothing is sent out)
   --rules                      List all rules
   --help                       Show this help
@@ -25,8 +28,13 @@ const clean = text => String(text).replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u
 function toText(r) {
   const count = s => r.findings.filter(f => f.severity === s).length;
   const lines = [`MaitScan: ${clean(r.name)}`, ""];
+  if (r.assessment) {
+    lines.push(`${r.assessment.title}. ${r.assessment.reason}`, `Planned use: ${USES[r.assessment.use]}`, "");
+    for (const c of r.assessment.checks) lines.push(`  ${c.status.padEnd(8)} ${c.label}: ${clean(c.summary)}`);
+    lines.push("");
+  }
   for (const f of r.findings) lines.push(
-    `[${f.severity}] ${clean(f.title)} (${f.rule})`,
+    `[${f.severity}] ${clean(f.title)} (${f.rule})${f.context === "other" ? " [tests, docs or tooling]" : ""}`,
     `  at ${clean(f.path)}${f.line ? ":" + f.line : ""}`,
     `  > ${clean(f.code)}`,
     `  Fix: ${clean(f.fix)}`, "");
@@ -42,12 +50,13 @@ async function main() {
   const { values: opt, positionals } = parseArgs({ allowPositionals: true, options: {
     format: { type: "string", default: "text" }, output: { type: "string" },
     "fail-on": { type: "string", default: "none" }, exclude: { type: "string", multiple: true, default: [] },
-    offline: { type: "boolean" }, rules: { type: "boolean" }, help: { type: "boolean", short: "h" }
+    use: { type: "string", default: "closed" }, offline: { type: "boolean" }, rules: { type: "boolean" }, help: { type: "boolean", short: "h" }
   } });
   if (opt.help) return console.log(HELP);
   if (opt.rules) return RULES.forEach(r => console.log(`${r.id.padEnd(26)} ${r.severity.padEnd(9)} ${r.title}`));
   if (positionals.length > 1) throw new Error("Give one folder or GitHub URL.");
   if (!["text", "json", "sarif"].includes(opt.format)) throw new Error("--format must be text, json or sarif.");
+  if (!Object.hasOwn(USES, opt.use)) throw new Error("--use must be closed, hosted, internal or open.");
   const threshold = SEVERITIES.findIndex(s => s.toLowerCase() === opt["fail-on"].toLowerCase());
   if (threshold < 0 && opt["fail-on"] !== "none") throw new Error("--fail-on must be critical, high, medium, low or none.");
 
@@ -62,6 +71,8 @@ async function main() {
     onProgress: process.stderr.isTTY ? t => process.stderr.write(`\r\x1b[K${t}`) : undefined
   });
   if (process.stderr.isTTY) process.stderr.write("\r\x1b[K");
+
+  if (result.info) result.assessment = assess(result, opt.use);
 
   const report = opt.format === "text" ? toText(result) : JSON.stringify(opt.format === "sarif" ? toSarif(result) : result, null, 2);
   if (opt.output) { await writeFile(opt.output, report + "\n"); console.log(`Report written to ${opt.output} (${result.findings.length} findings).`); }
