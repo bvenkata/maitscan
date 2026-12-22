@@ -7,10 +7,10 @@ const MAX_FILES = 600, MAX_PLACES = 25;
 const STATES = { pass: "OK", review: "Review", block: "Blocker", unknown: "Not checked" };
 const TONES = { Critical: "block", High: "block", Medium: "review", Low: "unknown" };
 const ICONS = {
-  pass: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-1.3 14.2-4-4 1.5-1.5 2.5 2.5 5.2-5.2 1.5 1.5z",
-  review: "M12 2 1 21h22zm-1.1 7h2.2v6h-2.2zm0 7.3h2.2v2.2h-2.2z",
-  block: "M8 2h8l6 6v8l-6 6H8l-6-6V8zm2.9 4.5v7.5h2.2V6.5zm0 9v2.2h2.2v-2.2z",
-  unknown: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM7 10.9h10v2.2H7z"
+  pass: "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M8 12.3l2.8 2.8L16 9.5",
+  review: "M12 3.5 2.5 20h19zM12 10v4.5M12 17.2v.1",
+  block: "M8.3 3h7.4L21 8.3v7.4L15.7 21H8.3L3 15.7V8.3zM12 7.5v5.5M12 16.2v.1",
+  unknown: "M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M8 12h8"
 };
 const $ = id => document.getElementById(id);
 let current = null;
@@ -27,16 +27,15 @@ function h(tag, attributes, ...children) {
   return node;
 }
 
-function icon(name) {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  path.setAttribute("fill", "currentColor");
-  path.setAttribute("fill-rule", "evenodd");
-  path.setAttribute("d", ICONS[name]);
-  svg.append(path);
-  return svg;
+function shape(tag, attributes, ...children) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  node.append(...children);
+  return node;
 }
+
+const icon = name => shape("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" },
+  shape("path", { fill: "none", stroke: "currentColor", "stroke-width": 1.5, "stroke-linecap": "round", "stroke-linejoin": "round", d: ICONS[name] }));
 
 // Every address starts with a fixed, trusted host.
 const link = (href, ...children) => h("a", { href, target: "_blank", rel: "noopener noreferrer" }, ...children);
@@ -82,40 +81,76 @@ function header({ info, name }) {
         info.movedFrom && h("p", { class: "about" }, `This project moved here from ${info.movedFrom}.`)),
       h("div", { class: "tools" },
         button("Copy link", e => copy(e.currentTarget, shareUrl())),
-        button("Copy summary", e => copy(e.currentTarget, summaryText())),
-        button("Print or save PDF", () => print()),
-        button("JSON", () => download(`${file}.json`, { ...current.result, assessment: assess(current.result, $("use").value) })),
-        button("SARIF", () => download(`${file}.sarif`, toSarif(current.result))))),
+        h("details", { class: "export" }, h("summary", null, "Export"), h("div", null,
+          button("Copy summary", e => copy(e.currentTarget, summaryText())),
+          button("Print or save PDF", () => print()),
+          button("JSON", () => download(`${file}.json`, { ...current.result, assessment: assess(current.result, $("use").value) })),
+          button("SARIF", () => download(`${file}.sarif`, toSarif(current.result))))))),
     h("dl", { class: "facts" },
       fact("License", !info.license ? "None detected" : info.license === "NOASSERTION" ? "Not recognized" : info.license),
       fact("Last commit", info.commitDate ? day(info.commitDate) : "Unknown"),
-      fact("Latest release", info.release ? `${info.release.name}${info.release.date ? `, ${day(info.release.date)}` : ""}` : "None published"),
-      fact("Main language", info.language || "Unknown"),
       fact("Stars", info.stars.toLocaleString("en-US")),
       fact("Commit checked", link(`${info.url}/tree/${info.commit}`, info.commit.slice(0, 7))))
   ];
 }
 
+function filterBy(severity) {
+  document.querySelector('input[name="scope"][value="project"]').click();
+  $("severity").value = severity;
+  $("severity").dispatchEvent(new Event("change"));
+  $("issues").scrollIntoView();
+}
+
+// Issues in the project's own code and dependencies, split by severity.
+function donut(findings) {
+  const main = findings.filter(f => f.context === "project"), total = main.length, elsewhere = findings.length - total;
+  const parts = SEVERITIES.map(name => ({ name, n: main.filter(f => f.severity === name).length }));
+  const R = 64, around = 2 * Math.PI * R;
+  const ring = { cx: 80, cy: 80, r: R, fill: "none", "stroke-width": 22 };
+  const number = h("strong"), word = h("span");
+  const say = (n, text) => { number.textContent = n.toLocaleString("en-US"); word.textContent = text; };
+  const reset = () => say(total, total === 1 ? "issue" : "issues");
+  reset();
+  let at = 0;
+  const slices = parts.filter(p => p.n).map(({ name, n }) => {
+    const length = n / total * around, drawn = n === total ? around : Math.max(length - 2, 1.5);
+    const slice = shape("circle", { ...ring, class: `slice ${name.toLowerCase()}`, "stroke-dasharray": `${drawn} ${around - drawn}`, "stroke-dashoffset": -at });
+    slice.addEventListener("pointerenter", () => say(n, name));
+    slice.addEventListener("pointerleave", reset);
+    slice.addEventListener("click", () => filterBy(name));
+    at += length;
+    return slice;
+  });
+  return h("div", { class: "risk" },
+    h("div", { class: "donut" },
+      shape("svg", { viewBox: "0 0 160 160", "aria-hidden": "true" },
+        shape("circle", { ...ring, class: "track" }), shape("g", { transform: "rotate(-90 80 80)" }, ...slices)),
+      h("div", { class: "middle" }, number, word)),
+    h("div", null,
+      h("ul", { class: "legend", "aria-label": "Issues by severity" }, parts.map(({ name, n }) => h("li", null,
+        h("button", { type: "button", disabled: !n, onclick: () => filterBy(name) },
+          h("i", { class: name.toLowerCase() }), name, h("b", null, n.toLocaleString("en-US")))))),
+      elsewhere > 0 && h("p", { class: "muted" }, `+${elsewhere.toLocaleString("en-US")} in tests and tooling`)));
+}
+
 function decision() {
-  const { result, time } = current, a = assess(result, $("use").value);
+  const { result } = current, a = assess(result, $("use").value);
   const tone = a.verdict === "clear" ? "pass" : a.verdict;
-  const signals = Object.entries(result.signals);
-  const names = wanted => signals.filter(([, found]) => found === wanted).map(([name]) => name).join(", ");
+  const own = result.findings.filter(f => f.context === "project");
+  const isDependency = f => f.rule === "vulnerable-dependency", isSecret = f => f.rule.startsWith("secret-");
+  const found = {
+    dependencies: own.filter(isDependency).length,
+    secrets: own.filter(isSecret).length,
+    code: own.filter(f => !isDependency(f) && !isSecret(f)).length
+  };
   return [
     h("div", { class: "verdict" },
-      h("div", { class: `answer ${tone}` },
-        h("h3", null, icon(tone), a.title),
-        h("p", null, a.reason),
-        h("p", { class: "basis" }, `For use ${USES[a.use][0].toLowerCase()}${USES[a.use].slice(1)}. Checked ${new Date(time).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}.`)),
-      h("div", { class: "todo" },
-        h("h3", null, "Before you use it"),
-        a.actions.length ? h("ol", null, a.actions.map(t => h("li", null, t)))
-          : h("ul", null, h("li", null, "Pin the exact version you reviewed."), h("li", null, "Check again before each upgrade.")))),
-    h("section", { class: "section" },
-      h("h2", null, "The six checks"),
-      h("ul", { class: "checks" }, a.checks.map(c => h("li", null,
-        h("span", { class: `state ${c.status}` }, icon(c.status), STATES[c.status]), h("strong", null, c.label), h("span", null, c.summary)))),
-      h("p", { class: "signals" }, `Good practices found: ${names(true) || "none"}.${names(false) ? ` Not found: ${names(false)}.` : ""} These do not affect the answer.`))
+      h("div", { class: `answer ${tone}` }, h("h3", null, icon(tone), a.title), h("p", null, a.reason)),
+      donut(result.findings)),
+    h("div", { class: "checks" }, a.checks.map(c => h("details", { class: c.status },
+      h("summary", null, icon(c.status), h("strong", null, c.label),
+        h("span", { class: "state" }, STATES[c.status] + (found[c.id] ? ` · ${found[c.id].toLocaleString("en-US")}` : ""))),
+      h("div", { class: "inside" }, h("p", null, c.summary), c.action && h("p", { class: "next" }, c.action)))))
   ];
 }
 
@@ -126,7 +161,7 @@ function dependencyTable(findings) {
     h("thead", null, h("tr", null, ["Severity", "Package", "Version", "Fixed in", "Advisories"].map(t => h("th", { scope: "col" }, t)))),
     h("tbody", null, findings.map(f => h("tr", null,
       h("td", null, severityTag(f.severity)),
-      h("td", null, f.package, h("div", { class: "muted" }, link(fileUrl(current.result.info, f.path), f.path))),
+      h("td", null, f.package, h("div", { class: "path" }, link(fileUrl(current.result.info, f.path), f.path))),
       h("td", null, f.version),
       h("td", null, f.fixed.length ? f.fixed.slice(0, 4).join(", ") + (f.fixed.length > 4 ? ", …" : "") : "None listed"),
       h("td", null, f.advisories.slice(0, 4).map(v => h("div", { class: "advisory" },
@@ -137,7 +172,7 @@ function dependencyTable(findings) {
 function placeList(findings) {
   const list = h("ul", { class: "places" });
   const add = items => list.append(...items.map(f => h("li", null,
-    link(fileUrl(current.result.info, f.path, f.line), `${f.path}, line ${f.line}`), h("code", null, f.code))));
+    h("span", { class: "path" }, link(fileUrl(current.result.info, f.path, f.line), `${f.path}:${f.line}`)), h("code", null, f.code))));
   add(findings.slice(0, MAX_PLACES));
   const rest = findings.slice(MAX_PLACES);
   return [list, rest.length > 0 && h("button", { type: "button", class: "more", onclick: e => { e.currentTarget.remove(); add(rest); } }, `Show ${count(rest.length, "more match", "more matches")}`)];
@@ -159,7 +194,7 @@ function evidence() {
     said.textContent = word || severity.value ? `${count(visible.length, "finding")} shown` : "";
     const byRule = new Map();
     for (const f of visible) byRule.set(f.rule, [...(byRule.get(f.rule) || []), f]);
-    groups.replaceChildren(...[...byRule].map(([rule, items], i) => h("details", { open: i === 0 },
+    groups.replaceChildren(...[...byRule].map(([rule, items]) => h("details", null,
       h("summary", null, severityTag(items[0].severity), rule === "vulnerable-dependency" ? "Dependencies with known vulnerabilities" : items[0].title,
         h("span", { class: "count" }, count(items.length, rule === "vulnerable-dependency" ? "package" : "place"))),
       h("div", { class: "inside" }, rule === "vulnerable-dependency" ? dependencyTable(items)
@@ -167,21 +202,21 @@ function evidence() {
     if (!visible.length) groups.append(h("p", { class: "empty" }, inScope(scope).length ? "Nothing matches these filters." : "Nothing was found here."));
   }
   draw();
-  return h("section", { class: "section" },
-    h("h2", null, "Evidence"),
+  return h("section", { class: "section", id: "issues" },
+    h("h2", null, "Issues"),
     all.length ? h("div", { class: "filters" },
-      h("fieldset", { class: "scope", "aria-label": "Where the finding is" }, choice("project", "Project"), choice("other", "Tests, docs and tooling")),
+      h("fieldset", { class: "scope", "aria-label": "Where the finding is" }, choice("project", "Project"), choice("other", "Tests and tooling")),
       h("div", { class: "field" }, h("label", { for: "severity" }, "Severity"), severity),
       h("div", { class: "field" }, h("label", { for: "search" }, "Search"), search)) : null,
     said, groups,
-    result.notes.length > 0 && h("ul", { class: "notes" }, result.notes.map(n => h("li", null, n))));
+    result.notes.length > 0 && h("details", { class: "notes" }, h("summary", null, "Scan notes", h("span", { class: "count" }, result.notes.length)),
+      h("ul", null, result.notes.map(n => h("li", null, n)))));
 }
 
 function showReport() {
   const box = h("div", { id: "decision" }, decision());
   $("report").replaceChildren(...header(current.result), box, evidence());
   $("report").hidden = false;
-  $("about").hidden = true;
   document.body.classList.add("reported");
   document.title = `${current.result.name}: MaitScan`;
   $("report-title").focus({ preventScroll: true });

@@ -20,7 +20,11 @@ const hash = text => `'sha256-${createHash("sha256").update(text).digest("base64
 const policy = ["default-src 'none'", `script-src ${hash(script)}`, `style-src ${hash(style)}`,
   "connect-src https://api.github.com https://raw.githubusercontent.com https://api.osv.dev", "base-uri 'none'", "form-action 'none'"].join("; ");
 
-const page = read("web/template.html").replace("/* CSP */", () => policy).replace("/* STYLE */", () => style).replace("/* SCRIPT */", () => script);
+// The logo files are used as they are, one for each color scheme.
+const logo = ["light", "dark"].map(name => read(`web/logo/maitscan-behind-logo-${name}.svg`).trim()
+  .replace("<svg ", `<svg class="${name}" aria-hidden="true" `)).join("");
+
+const page = read("web/template.html").replace("<!-- LOGO -->", () => logo).replace("/* CSP */", () => policy).replace("/* STYLE */", () => style).replace("/* SCRIPT */", () => script);
 if (process.argv.includes("--check")) {
   if (read("docs/index.html") !== page) { console.error("docs/index.html is out of date. Run: npm run build"); process.exit(1); }
 } else writeFileSync(new URL("docs/index.html", root), page);

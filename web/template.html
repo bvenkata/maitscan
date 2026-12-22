@@ -13,12 +13,9 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="top">
   <div class="wrap">
-    <a class="brand" href="./">
-      <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path class="mark" d="M12 1.8 21 5v6.4c0 5.3-3.7 9-9 10.8-5.3-1.8-9-5.5-9-10.8V5z"/><path class="tick" d="m7.8 12 3 3 5.6-6"/></svg>
-      MaitScan
-    </a>
+    <a class="brand" href="./" aria-label="MaitScan home"><!-- LOGO --></a>
     <nav aria-label="Main">
-      <a href="#how">How it decides</a>
+      <a href="#how">About</a>
       <a href="https://github.com/bvenkata/maitscan" rel="noopener">Source code</a>
     </nav>
   </div>
@@ -27,17 +24,17 @@
 <main id="main" class="wrap">
   <section class="intro">
     <h1>Should you use this open-source project?</h1>
-    <p class="lede">Check its license, known vulnerabilities, code, secrets and upkeep before you depend on it. You see the evidence behind every result.</p>
+    <p class="lede">Paste a GitHub link. See the risks.</p>
     <form id="form">
       <div class="field grow">
         <label for="url">GitHub project</label>
         <input type="text" id="url" placeholder="https://github.com/owner/repo" autocomplete="off" autocapitalize="off" spellcheck="false" required>
       </div>
       <div class="field">
-        <label for="use">How you plan to use it</label>
+        <label for="use">Your use</label>
         <select id="use"></select>
       </div>
-      <button id="go" class="primary">Check project</button>
+      <button id="go" class="primary">Scan</button>
     </form>
     <p id="error" class="error" role="alert" hidden></p>
     <div id="progress" hidden>
@@ -53,20 +50,11 @@
 
   <article id="report" hidden></article>
 
-  <section id="about" aria-labelledby="about-title">
-    <h2 id="about-title">What gets checked</h2>
-    <dl class="topics">
-      <div><dt>License</dt><dd>Does it allow the way you plan to use it?</dd></div>
-      <div><dt>Known vulnerabilities</dt><dd>Do its dependencies have published security problems?</dd></div>
-      <div><dt>Risky code</dt><dd>Does it run commands, build SQL from text or switch off protections?</dd></div>
-      <div><dt>Leaked secrets</dt><dd>Were passwords or keys left in the code?</dd></div>
-      <div><dt>Maintenance</dt><dd>Is anyone still looking after it?</dd></div>
-      <div><dt>Scan coverage</dt><dd>How much of the project was actually read?</dd></div>
-    </dl>
-  </section>
-
   <section id="how" aria-labelledby="how-title">
-    <h2 id="how-title">How it decides</h2>
+    <h2 id="how-title">About</h2>
+    <details>
+    <summary>How it decides</summary>
+    <div class="inside">
     <p>There is no AI and no hidden score. Fixed rules give each check a result, and the most serious result sets the answer.</p>
     <table class="rules">
       <thead><tr><th scope="col">Answer</th><th scope="col">When you see it</th></tr></thead>
@@ -77,10 +65,20 @@
       </tbody>
     </table>
     <p>Problems in tests, docs and developer tools are listed separately and do not change the answer, because they are not usually part of what you would run. Stars and popularity are shown but never counted.</p>
-    <h3>What it cannot tell you</h3>
+    </div>
+    </details>
+    <details>
+    <summary>What it cannot tell you</summary>
+    <div class="inside">
     <p>Code is matched against known patterns one line at a time, so expect some false alarms and some missed problems. Deliberately hidden harmful code can get through. License results are general information, not legal advice. If you install a library, your package manager may choose different dependency versions from the ones checked here.</p>
-    <h3>Your privacy</h3>
+    </div>
+    </details>
+    <details>
+    <summary>Your privacy</summary>
+    <div class="inside">
     <p>The check runs in your browser, and MaitScan has no server of its own. Your browser contacts GitHub to read the project and <a href="https://osv.dev" rel="noopener">OSV</a>, a public vulnerability database, to look up dependencies. There are no cookies, analytics or accounts.</p>
+    </div>
+    </details>
   </section>
 </main>
 
