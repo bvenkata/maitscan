@@ -12,11 +12,11 @@
 [Try it in your browser](https://bvenkata.github.io/maitscan/) · [Command line](#command-line) · [GitHub Action](#github-action) · [Contribute](CONTRIBUTING.md)
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/bvenkata/maitscan/main/docs/images/example-dark.png">
-  <img src="https://raw.githubusercontent.com/bvenkata/maitscan/main/docs/images/example-light.png" alt="MaitScan result for OWASP/NodeGoat: not recommended as it stands, with 55 issues shown by severity, type and file, and seven checks below" width="800">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/bvenkata/maitscan/main/docs/images/flask-dark.png">
+  <img src="https://raw.githubusercontent.com/bvenkata/maitscan/main/docs/images/flask-light.png" alt="MaitScan result for pallets/flask: review before you use it, with 8 issues shown by severity, type and file, and seven checks below" width="800">
 </picture>
 
-<sub>A real scan of <a href="https://github.com/OWASP/NodeGoat">OWASP/NodeGoat</a>, a project made vulnerable on purpose for security training.</sub>
+<sub>A real scan of <a href="https://github.com/pallets/flask">pallets/flask</a>. Findings are prompts to look closer, and some may be false alarms.</sub>
 
 </div>
 

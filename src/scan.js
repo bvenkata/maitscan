@@ -1,7 +1,7 @@
 import { RULES } from "./rules.js";
 import { SKIP_PATH, isComment, isSource, isSupportFile, languagesOf } from "./languages.js";
 import { isDependencyFile, manifestEcosystem, parseDependencies } from "./dependencies.js";
-import { connectionIn, hostIn } from "./connections.js";
+import { connectionIn, docstringLines, hostIn } from "./connections.js";
 import { checkDependencies, eachLimit } from "./osv.js";
 
 export const SEVERITIES = ["Critical", "High", "Medium", "Low"];
@@ -12,11 +12,12 @@ export function scanText(path, text, { allowIgnore = false } = {}) {
   const languages = languagesOf(path);
   const rules = RULES.filter(r => r.languages === "*" || r.languages.some(l => languages.includes(l)));
   const findings = [], connections = [], code = isSource(path);
+  const docs = languages.includes("python") ? docstringLines(text) : new Set();
   let longLines = 0;
   text.split(/\r?\n/).forEach((line, i) => {
     if (line.length > MAX_LINE) { longLines++; return; }
     const comment = isComment(line, languages);
-    const host = code && !comment && connectionIn(line);
+    const host = code && !comment && !docs.has(i) && connectionIn(line);
     if (host) connections.push({ host, path, line: i + 1 });
     const hits = rules.filter(r => (r.secret || !comment) && r.pattern.test(line) && !r.unless?.test(line));
     if (!hits.length) return;
