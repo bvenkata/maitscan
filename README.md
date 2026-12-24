@@ -1,9 +1,24 @@
+<div align="center">
+
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="web/logo/maitscan-behind-logo-dark.svg">
-  <img src="web/logo/maitscan-behind-logo-light.svg" alt="MaitScan logo" width="360">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/bvenkata/maitscan/main/web/logo/maitscan-behind-logo-dark.svg">
+  <img src="https://raw.githubusercontent.com/bvenkata/maitscan/main/web/logo/maitscan-behind-logo-light.svg" alt="MaitScan logo" width="360">
 </picture>
 
 # MaitScan
+
+**Check an open-source project before you use it.**
+
+[Try it in your browser](https://bvenkata.github.io/maitscan/) · [Command line](#command-line) · [GitHub Action](#github-action) · [Contribute](CONTRIBUTING.md)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/bvenkata/maitscan/main/docs/images/example-dark.png">
+  <img src="https://raw.githubusercontent.com/bvenkata/maitscan/main/docs/images/example-light.png" alt="MaitScan result for OWASP/NodeGoat: not recommended as it stands, with 55 issues shown by severity, type and file, and seven checks below" width="800">
+</picture>
+
+<sub>A real scan of <a href="https://github.com/OWASP/NodeGoat">OWASP/NodeGoat</a>, a project made vulnerable on purpose for security training.</sub>
+
+</div>
 
 MaitScan helps you decide whether to use an open-source project. It shows where your data can go, and checks the license against your planned use, dependencies with known vulnerabilities, risky code, leaked secrets and maintenance, then gives a plain answer with the evidence behind it.
 
@@ -13,9 +28,13 @@ Use it as a web page, a command-line tool or a GitHub Action.
 
 ## Quick start
 
-**Web page:** open **[bvenkata.github.io/maitscan](https://bvenkata.github.io/maitscan/)** and enter a public GitHub repo URL. There is nothing to install. The scan runs in your browser. Under **Export**, you can download the results as an HTML report, as a Markdown prompt that a coding agent can use to fix the issues, or as feedback to send to the project's owner. You can also download [`docs/index.html`](docs/index.html) and open it from your computer.
+### Web page
 
-**Command line** (Node.js 20 or newer):
+Open **[bvenkata.github.io/maitscan](https://bvenkata.github.io/maitscan/)** and enter a public GitHub repo URL. There is nothing to install. The scan runs in your browser. Under **Export**, you can download the results as an HTML report, as a Markdown prompt that a coding agent can use to fix the issues, or as feedback to send to the project's owner. You can also download [`docs/index.html`](docs/index.html) and open it from your computer.
+
+### Command line
+
+Needs Node.js 20 or newer.
 
 ```sh
 git clone https://github.com/bvenkata/maitscan
@@ -23,7 +42,7 @@ node maitscan/bin/maitscan.js path/to/your/project
 node maitscan/bin/maitscan.js https://github.com/owner/repo
 ```
 
-**GitHub Action:**
+### GitHub Action
 
 ```yaml
 permissions:
