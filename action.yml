@@ -1,9 +1,11 @@
 name: MaitScan
 description: Check a repo for risky code, leaked secrets and vulnerable dependencies
-branding: { icon: shield, color: blue }
+branding: { icon: shield, color: orange }
 inputs:
   path: { description: Folder to scan, default: "." }
   fail-on: { description: "Fail at or above: critical, high, medium, low, none", default: high }
+  exclude: { description: "Files or folders to skip, one per line", default: "" }
+  offline: { description: "true skips the dependency lookup", default: "false" }
   format: { description: "text, json or sarif", default: text }
   output: { description: Write the report to this file, default: "" }
 runs:
@@ -13,7 +15,15 @@ runs:
       env:
         SCAN_PATH: ${{ inputs.path }}
         FAIL_ON: ${{ inputs.fail-on }}
+        EXCLUDE: ${{ inputs.exclude }}
+        OFFLINE: ${{ inputs.offline }}
         FORMAT: ${{ inputs.format }}
         OUTPUT: ${{ inputs.output }}
       run: |
-        node "$GITHUB_ACTION_PATH/bin/maitscan.js" "$SCAN_PATH" --fail-on "$FAIL_ON" --format "$FORMAT" ${OUTPUT:+--output "$OUTPUT"}
+        args=("$SCAN_PATH" --fail-on "$FAIL_ON" --format "$FORMAT" --summary "$GITHUB_STEP_SUMMARY")
+        if [ -n "$OUTPUT" ]; then args+=(--output "$OUTPUT"); fi
+        if [ "$OFFLINE" = "true" ]; then args+=(--offline); fi
+        while IFS= read -r skip; do
+          if [ -n "$skip" ]; then args+=(--exclude "$skip"); fi
+        done <<< "$EXCLUDE"
+        node "$GITHUB_ACTION_PATH/bin/maitscan.js" "${args[@]}"

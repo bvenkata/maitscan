@@ -44,15 +44,32 @@ node maitscan/bin/maitscan.js https://github.com/owner/repo
 
 ### GitHub Action
 
+Save this as `.github/workflows/maitscan.yml` to check every pull request. The results appear on the run page.
+
 ```yaml
+name: MaitScan
+on: [pull_request]
 permissions:
   contents: read
-steps:
-  - uses: actions/checkout@v4
-  - uses: bvenkata/maitscan@main   # better: pin a commit SHA
-    with:
-      fail-on: high
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: bvenkata/maitscan@v0.1.0
+        with:
+          fail-on: high
 ```
+
+| Input | Default | Effect |
+| --- | --- | --- |
+| `fail-on` | `high` | Fail at or above `critical`, `high`, `medium` or `low`. `none` only reports. |
+| `path` | `.` | Folder to scan |
+| `exclude` | | Files or folders to skip, one per line |
+| `offline` | `false` | `true` skips the dependency lookup |
+| `format`, `output` | `text` | Write a `text`, `json` or `sarif` report to a file |
+
+The Action uses the Node.js already on GitHub's runners. On your own runner, install Node.js 20 or newer.
 
 ## How it decides
 
@@ -99,6 +116,7 @@ Only exact versions are checked. Version ranges are ignored, so commit a lockfil
 | --- | --- |
 | `--format text\|json\|sarif` | Report format. SARIF works with GitHub code scanning. |
 | `--output <file>` | Write the report to a file |
+| `--summary <file>` | Also add a short Markdown report to a file |
 | `--fail-on <severity>` | Exit 1 on findings at or above `critical`, `high`, `medium` or `low` |
 | `--exclude <path>` | Skip a file or folder. Can be repeated. |
 | `--use <plan>` | For GitHub URLs, how you plan to use the project: `closed` (default), `hosted`, `internal` or `open` |

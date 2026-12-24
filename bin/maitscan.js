@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-import { writeFile } from "node:fs/promises";
+import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { RULES, SEVERITIES, USES, assess, githubSource, localSource, parseGitHubUrl, scan, toSarif } from "../src/index.js";
+import { toSummary } from "../src/summary.js";
 
 const HELP = `Usage: maitscan [folder or GitHub URL] [options]
 
@@ -9,6 +10,7 @@ Scans the current folder when no target is given. Scanned code is never run.
 
   --format <text|json|sarif>   Report format (default: text)
   --output <file>              Write the report to a file
+  --summary <file>             Also add a short Markdown report to a file
   --fail-on <severity|none>    Exit 1 on findings at or above critical, high,
                                medium or low (default: none). Exits 2 if the
                                scan was incomplete.
@@ -18,6 +20,7 @@ Scans the current folder when no target is given. Scanned code is never run.
                                license check (default: closed)
   --offline                    Skip the dependency check (nothing is sent out)
   --rules                      List all rules
+  --version                    Show the version
   --help                       Show this help
 
 Set GITHUB_TOKEN to raise GitHub's rate limit when scanning a URL.`;
@@ -49,11 +52,12 @@ function toText(r) {
 
 async function main() {
   const { values: opt, positionals } = parseArgs({ allowPositionals: true, options: {
-    format: { type: "string", default: "text" }, output: { type: "string" },
+    format: { type: "string", default: "text" }, output: { type: "string" }, summary: { type: "string" },
     "fail-on": { type: "string", default: "none" }, exclude: { type: "string", multiple: true, default: [] },
-    use: { type: "string", default: "closed" }, offline: { type: "boolean" }, rules: { type: "boolean" }, help: { type: "boolean", short: "h" }
+    use: { type: "string", default: "closed" }, offline: { type: "boolean" }, rules: { type: "boolean" }, version: { type: "boolean" }, help: { type: "boolean", short: "h" }
   } });
   if (opt.help) return console.log(HELP);
+  if (opt.version) return console.log(JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")).version);
   if (opt.rules) return RULES.forEach(r => console.log(`${r.id.padEnd(26)} ${r.severity.padEnd(9)} ${r.title}`));
   if (positionals.length > 1) throw new Error("Give one folder or GitHub URL.");
   if (!["text", "json", "sarif"].includes(opt.format)) throw new Error("--format must be text, json or sarif.");
@@ -78,6 +82,8 @@ async function main() {
   const report = opt.format === "text" ? toText(result) : JSON.stringify(opt.format === "sarif" ? toSarif(result) : result, null, 2);
   if (opt.output) { await writeFile(opt.output, report + "\n"); console.log(`Report written to ${opt.output} (${result.findings.length} findings).`); }
   else console.log(report);
+
+  if (opt.summary) await appendFile(opt.summary, toSummary(result));
 
   if (threshold >= 0) {
     if (result.findings.some(f => SEVERITIES.indexOf(f.severity) <= threshold)) process.exitCode = 1;
